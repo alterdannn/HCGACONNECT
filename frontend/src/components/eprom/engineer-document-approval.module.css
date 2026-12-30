@@ -1,0 +1,889 @@
+/* ==================================================
+   Review & Approval dokumen e-ProM (tanda tangan PDF)
+   Tata letak: bar judul ringkas -> [rail halaman | viewer | panel 3 langkah].
+   Di layar kecil (<= 900px) viewer dan panel bertumpuk, rail disembunyikan.
+   ================================================== */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #10233f;
+}
+
+/* ---------- Bar judul ---------- */
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  background: #e9eff6;
+  border: 1px solid #c3d1e0;
+  border-radius: 14px;
+}
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 10px 0 4px;
+  color: #3d5574;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 9px;
+}
+.backButton:hover { background: #f2f5fa; }
+.titleBlock {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.titleRow h1 {
+  margin: 0;
+  color: #0d2a4d;
+  font-size: 18px;
+  font-weight: 800;
+}
+.titleBlock p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #56708f;
+  font-size: 12.5px;
+}
+.status {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  border-radius: 999px;
+  color: #8a4b00;
+  background: #fff2d8;
+}
+.status_PENDING { color: #8a4b00; background: #fff2d8; }
+.status_APPROVED { color: #08783f; background: #e5f8ec; }
+.status_REJECTED { color: #b42318; background: #ffe8e6; }
+.fileChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 320px;
+  min-height: 40px;
+  padding: 0 12px;
+  color: #0d2a4d;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-decoration: none;
+  background: #e9eff6;
+  border: 1px solid #d3dcea;
+  border-radius: 10px;
+}
+.fileChip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fileChip:hover { border-color: #0868f6; color: #0550c2; }
+
+/* ---------- Area kerja ---------- */
+.workspace {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+/* Rail nomor halaman */
+.pageRail {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex: 0 0 calc(var(--lebar-miniatur, 104px) + 32px);
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 24px);
+  padding: 12px 8px;
+  overflow-y: auto;
+  background: #dfe7f0;
+  border: 1px solid #c3d1e0;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+.railHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.railZoom {
+  display: inline-flex;
+  gap: 3px;
+}
+.railZoom button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: #3d5574;
+  background: #eef3fa;
+  border: 1px solid #c3d1e0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.railZoom button:hover:not(:disabled) {
+  color: #0550c2;
+  border-color: #0868f6;
+}
+.railZoom button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+/* Pegangan seret di antara panel halaman dan dokumen (seperti File Explorer). */
+.railHandle {
+  flex: 0 0 8px;
+  align-self: stretch;
+  margin: 0 -4px;
+  border-radius: 999px;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(#c3d1e0, #c3d1e0) center / 2px 48px no-repeat;
+}
+.railHandle:hover {
+  background: linear-gradient(#0868f6, #0868f6) center / 3px 100% no-repeat;
+}
+.railTitle {
+  color: #56708f;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.railItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  color: #3d5574;
+  font-size: 12px;
+  font-weight: 700;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.railItem:hover { background: #eef3fa; }
+.railItemActive { background: #eaf2ff; border-color: #0868f6; color: #0550c2; }
+.railSheet {
+  position: relative;
+  display: block;
+  width: var(--lebar-miniatur, 104px);
+  background: #fff;
+  border: 1px solid #c9d5e3;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(20, 45, 80, 0.12);
+}
+.railItemActive .railSheet {
+  border-color: #0868f6;
+  box-shadow: 0 0 0 2px rgba(8, 104, 246, 0.25);
+}
+/* Miniatur asli halaman PDF; tinggi mengikuti rasio halaman. */
+.railPreview {
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.railPreview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+.railMemuat {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.414;
+  background: linear-gradient(90deg, #eef2f7 25%, #f7f9fc 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: railKilau 1.2s linear infinite;
+}
+@keyframes railKilau {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.railCheck {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #fff;
+  background: #07984c;
+  border: 2px solid #fff;
+  border-radius: 999px;
+}
+
+/* Viewer */
+.viewer {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: #e4e9f1;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px;
+  background: #e9eff6;
+  border: 1px solid #d3dcea;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgb(16 35 63 / 6%);
+  box-sizing: border-box;
+}
+.toolGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.toolGroup + .toolGroup {
+  padding-left: 6px;
+  border-left: 1px solid #c3d1e0;
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 11px;
+  color: #3d5574;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.tool:hover:not(:disabled) { background: #f2f5fa; }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.toolActive,
+.toolActive:hover:not(:disabled) { color: #fff; background: #10233f; }
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.swatch span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+}
+.swatchActive { border-color: #10233f; }
+.customColor {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+}
+.customColor input {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.penSelect {
+  min-height: 36px;
+  padding: 0 8px;
+  color: #10233f;
+  font-size: 12.5px;
+  background: #dfe7f0;
+  border: 1px solid #d3dcea;
+  border-radius: 9px;
+}
+
+.canvasArea {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  max-height: 72vh;
+  padding: 8px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.pageSurface {
+  position: relative;
+  width: fit-content;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-inline: auto;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(16 35 63 / 18%);
+}
+.canvas {
+  display: block;
+  width: auto;
+  max-width: none;
+  height: auto;
+}
+.inkLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.inkLayer:has(polyline) { pointer-events: auto; }
+.textAnnotation { position: absolute; z-index: 6; box-sizing: border-box; min-width: 80px; max-width: 38%; padding: 4px 7px; color: #111; background: rgb(255 255 170 / 90%); border: 1px dashed #b08b00; cursor: move; overflow: visible; white-space: pre-wrap; touch-action: none; user-select: none; }
+.textAnnotationActive { border: 2px solid #ef7100; box-shadow: 0 0 0 2px rgb(239 113 0 / 20%); }
+.textResizeHandle,.textRotateHandle { position: absolute; left: 50%; z-index: 2; display: block; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 3px #555; }
+.textResizeHandle { right: -8px; bottom: -8px; left: auto; width: 16px; height: 16px; background: #ef7100; cursor: nwse-resize; }
+.textRotateHandle { top: -28px; width: 14px; height: 14px; background: #0868f6; cursor: grab; }
+
+/* Kotak tanda tangan di atas PDF */
+.signatureOverlay {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  cursor: move;
+  border: 1.5px dashed #ef7100;
+  border-radius: 4px;
+  user-select: none;
+  /* Tanpa ini browser mobile menganggap geseran sebagai scroll halaman dan
+     membatalkan pointer, sehingga tanda tangan tidak bisa digeser. */
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.signatureOverlayActive {
+  z-index: 3;
+  border-style: solid;
+  background: rgb(239 113 0 / 5%);
+  box-shadow: 0 0 0 3px rgb(239 113 0 / 20%);
+}
+.signatureOverlay img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.signatureResize {
+  position: absolute;
+  right: -11px;
+  bottom: -11px;
+  z-index: 5;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  touch-action: none;
+  cursor: nwse-resize;
+  background: #ef7100;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(16 35 63 / 35%);
+}
+.signatureDelete {
+  position: absolute;
+  top: -38px;
+  right: -12px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: #b42318;
+  background: #fff;
+  border: 1px solid #f3c1c1;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgb(16 35 63 / 15%);
+  cursor: pointer;
+}
+
+/* Navigasi halaman & zoom */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  color: #fff;
+  background: #10233f;
+  border-radius: 999px;
+}
+.pager button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  color: #fff;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.pager button:hover:not(:disabled) { background: rgb(255 255 255 / 12%); }
+.pager button:disabled { opacity: 0.35; cursor: default; }
+.pager button.pagerOn { color: #10233f; background: #e9eff6; }
+.pageJump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.pageJump input {
+  width: 52px;
+  height: 30px;
+  padding: 2px 6px;
+  color: #10233f;
+  text-align: center;
+  background: #f4f7fb;
+  border: 0;
+  border-radius: 8px;
+}
+.pagerDivider {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: rgb(255 255 255 / 25%);
+}
+.zoomValue {
+  min-width: 42px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+.pager small {
+  padding: 0 6px;
+  color: #aebed2;
+  font-size: 11px;
+}
+
+/* ---------- Panel kanan ---------- */
+.panel {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex: 0 0 340px;
+  flex-direction: column;
+  gap: 18px;
+  max-height: calc(100vh - 24px);
+  padding: 18px;
+  overflow-y: auto;
+  background: #e9eff6;
+  border: 1px solid #c3d1e0;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.step h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+}
+.stepNumber {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  background: #0868f6;
+  border-radius: 999px;
+}
+.muted {
+  margin: 0;
+  color: #56708f;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.signerList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.signerCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 12px;
+  text-align: left;
+  background: #e9eff6;
+  border: 1px solid #d3dcea;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.signerCard:hover { border-color: #9db8e3; }
+.signerCardActive,
+.signerCardActive:hover { background: #f2f7ff; border: 2px solid #0868f6; padding: 7px 11px; }
+.radio {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #9aabc2;
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+.signerCardActive .radio { border: 6px solid #0868f6; }
+.signerName {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #10233f;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.signerCard img {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 34px;
+  object-fit: contain;
+}
+.twoButtons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  color: #3d5574;
+  font-size: 12.5px;
+  background: #f3f6fb;
+  border-radius: 10px;
+}
+.summary b { color: #10233f; }
+.selectedActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px dashed #f2b37a;
+  border-radius: 10px;
+  background: #fff8f1;
+}
+.selectedActions > span {
+  color: #8a4b00;
+  font-size: 11px;
+  font-weight: 750;
+}
+.linkButton,
+.linkDanger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.linkButton { color: #0550c2; }
+.linkDanger { color: #b42318; }
+.linkButton:disabled { opacity: 0.4; cursor: default; }
+
+/* Pemberitahuan mode edit tanda tangan (dokumen sudah approved) */
+.editNotice {
+  padding: 12px 14px;
+  color: #0a3d80;
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: #eaf2ff;
+  border: 1px solid #b9d3fb;
+  border-radius: 12px;
+}
+
+/* Keputusan */
+.decision {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.decisionRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.decisionHint {
+  margin: -2px 0 0;
+  color: #8a5300;
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* Form revisi */
+.revisi {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.revisi h2 {
+  margin: 0;
+  color: #9b1c1c;
+  font-size: 16px;
+  font-weight: 800;
+}
+.revisi p {
+  margin: 0;
+  color: #56708f;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.revisi label {
+  color: #10233f;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.revisi textarea {
+  padding: 10px 12px;
+  color: #10233f;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+  border: 1px solid #c3cfdf;
+  border-radius: 10px;
+}
+.revisi textarea:focus { outline: 2px solid #0868f6; outline-offset: 1px; }
+
+/* ---------- Tombol ---------- */
+.secondaryButton,
+.approveButton,
+.dangerButton,
+.dangerOutline,
+.primarySoft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.secondaryButton { color: #34506f; background: #e9eff6; border: 1px solid #d3dcea; }
+.secondaryButton:hover:not(:disabled) { border-color: #9db8e3; }
+.primarySoft { color: #0550c2; background: #eaf2ff; border: 1px solid #0868f6; }
+.approveButton {
+  min-height: 50px;
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 800;
+  background: #07843f;
+  border: 1px solid #07843f;
+  border-radius: 12px;
+}
+.approveButton:hover:not(:disabled) { background: #066d34; }
+.dangerButton { min-height: 48px; color: #fff; background: #c62828; border: 1px solid #c62828; }
+.dangerOutline { color: #b42318; background: #e9eff6; border: 1px solid #f3c1c1; }
+.dangerOutline:hover:not(:disabled) { background: #fff4f4; }
+.secondaryButton:disabled,
+.approveButton:disabled,
+.dangerButton:disabled,
+.dangerOutline:disabled,
+.primarySoft:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Lain-lain ---------- */
+.unsupported {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 28px;
+  text-align: center;
+  background: #fff9ed;
+  border: 1px solid #ffe0a6;
+  border-radius: 14px;
+}
+.unsupported h2 {
+  margin: 0 0 7px;
+  color: #7b4a00;
+  font-size: 16px;
+}
+.unsupported p {
+  color: #9a6a22;
+  font-size: 12.5px;
+}
+.unsupported a {
+  color: #ef7100;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.error {
+  margin: 0;
+  padding: 11px 14px;
+  color: #b3261e;
+  background: #ffeded;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.stateText {
+  padding: 32px;
+  color: #7185a0;
+  text-align: center;
+}
+.stateText a {
+  color: #ef7100;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid #0868f6;
+  outline-offset: 2px;
+}
+
+/* Layar sentuh: pegangan & tombol lebih besar supaya mudah dipegang jari. */
+@media (pointer: coarse) {
+  .signatureResize {
+    right: -17px;
+    bottom: -17px;
+    width: 34px;
+    height: 34px;
+  }
+  .signatureDelete {
+    top: -46px;
+    width: 38px;
+    height: 38px;
+  }
+  .tool,
+  .secondaryButton,
+  .primarySoft,
+  .dangerOutline { min-height: 44px; }
+  .pager button { width: 44px; height: 44px; }
+}
+
+@media (max-width: 1180px) {
+  .panel { flex-basis: 300px; }
+}
+
+/* Desktop: header & baris tab e-ProM menempel di atas (~130px), jadi rail
+   halaman & panel menempel tepat di bawahnya, bukan menyelip di belakangnya. */
+@media (min-width: 901px) {
+  .pageRail,
+  .panel {
+    top: 140px;
+    max-height: calc(100vh - 152px);
+  }
+  .toolbar {
+    position: sticky;
+    top: 140px;
+    z-index: 15;
+  }
+  .pager {
+    position: sticky;
+    bottom: 12px;
+    z-index: 15;
+    box-shadow: 0 6px 18px rgb(16 35 63 / 22%);
+  }
+}
+
+/* Tablet & HP: viewer di atas, panel di bawah; rail disembunyikan (pakai pager). */
+@media (max-width: 900px) {
+  .workspace { flex-direction: column; align-items: stretch; }
+  .pageRail, .railHandle { display: none; }
+  .viewer { padding: 10px; }
+  .canvasArea { max-height: 62vh; padding: 4px; }
+  .panel {
+    position: static;
+    flex-basis: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .toolbar { justify-content: flex-start; }
+
+  /* Saat layar di-scroll, toolbar tetap di bawah header atas (fixed 70px) dan
+     bar halaman/zoom tetap di atas menu bawah HP, selama area PDF terlihat. */
+  .toolbar {
+    position: sticky;
+    top: 78px;
+    z-index: 15;
+  }
+  .pager {
+    position: sticky;
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+    z-index: 15;
+    box-shadow: 0 6px 18px rgb(16 35 63 / 28%);
+  }
+}
+
+@media (max-width: 560px) {
+  .topBar { padding: 10px 12px; }
+  .titleRow h1 { font-size: 16px; }
+  .fileChip { max-width: 100%; }
+  /* Toolbar & pager satu baris; toolbar bisa digeser ke samping. */
+  .toolbar {
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .toolGroup { flex-wrap: nowrap; }
+  .tool { white-space: nowrap; }
+  .pager { flex-wrap: nowrap; gap: 0; padding: 4px 6px; }
+  .pageJump input { width: 42px; }
+  .pager button { width: 40px; height: 40px; }
+  .zoomValue { min-width: 38px; }
+  /* Area PDF: geser satu jari = scroll, cubit dua jari = zoom (ditangani sendiri). */
+  .canvasArea { touch-action: pan-x pan-y; }
+  .pagerDivider { margin: 0 2px; }
+  .hideSmall { display: none !important; }
+}

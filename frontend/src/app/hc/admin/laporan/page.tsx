@@ -1,0 +1,2186 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+ ClipboardList,
+ FileBarChart,
+ FilterX,
+ Printer,
+ RefreshCw,
+ Search,
+ TriangleAlert,
+ Wallet,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+
+import { formatTanggal as formatTanggalStandar } from "@/lib/format-tanggal";
+import {
+ Badge,
+ KartuKpi,
+ KepalaHalaman,
+ Paginasi,
+ Panel,
+ Pesan,
+ adminStyles,
+ tanggalPendek,
+ type Nada,
+} from "@/components/deklarasi-ui/admin-ui";
+
+type BagianLaporan = "rincian" | "deklarasi" | "belum" | "pribadi";
+/* <--- tipe data laporan admin dan FA ---> */
+
+type RolePengguna = "SUPER_ADMIN" | "ADMIN" | "SECTION_HEAD" | "FA" | "KARYAWAN";
+
+type StatusDeklarasi =
+ | "DRAFT"
+ | "DIAJUKAN"
+ | "DIVERIFIKASI"
+ | "DISETUJUI"
+ | "DITOLAK";
+
+type JenisDeklarasi = "PERJALANAN_DINAS" | "UANG_OPERASIONAL";
+
+type PenggunaTersimpan = {
+ id: number;
+ nrp: string;
+ nama: string;
+ role: RolePengguna;
+};
+
+type Pengguna = {
+ id: number;
+ nrp: string;
+ nama: string;
+ email: string | null;
+ nomor_telepon: string | null;
+ role: RolePengguna;
+ aktif: boolean;
+};
+
+type Deklarasi = {
+ id: number;
+ kode_deklarasi: string;
+ id_pengguna: number;
+ id_saldo: number | null;
+ nrp: string;
+ nama_pengguna: string;
+ jenis_deklarasi: JenisDeklarasi;
+ tanggal_kegiatan: string;
+ lokasi: string;
+ keterangan: string;
+ total_nominal: string | number;
+ status: StatusDeklarasi;
+ dibuat_pada?: string;
+ diperbarui_pada?: string;
+};
+
+type RingkasanAdmin = {
+ daftar_deklarasi: Deklarasi[];
+};
+
+type Saldo = {
+ id: number;
+ id_pengguna: number;
+ nrp?: string;
+ nama_pengguna?: string;
+ nama?: string;
+ jenis_saldo: JenisDeklarasi;
+ nominal_transfer: string | number;
+ total_penggunaan?: string | number | null;
+ sisa_saldo?: string | number | null;
+ lokasi?: string | null;
+ tanggal_transfer: string;
+ keterangan?: string | null;
+};
+
+type FilterLaporan = {
+ kata_kunci: string;
+ id_pengguna: string;
+ status: "SEMUA" | StatusDeklarasi;
+ jenis: "SEMUA" | JenisDeklarasi;
+ tanggal: string;
+ bulan: string;
+ tahun: string;
+};
+
+type RincianSaldo = {
+ saldo: Saldo;
+ nama: string;
+ nrp: string;
+ tanggalTransfer: string;
+ totalTransfer: number;
+ totalPenggunaan: number;
+ danaBelumDigunakan: number;
+ uangPribadi: number;
+ daftarDeklarasi: Deklarasi[];
+};
+
+type PdfDenganAutoTable = {
+ lastAutoTable?: {
+ finalY: number;
+ };
+};
+
+/* <--- end ---> */
+
+/* <--- konfigurasi filter ---> */
+
+const filterAwal: FilterLaporan = {
+ kata_kunci: "",
+ id_pengguna: "SEMUA",
+ status: "SEMUA",
+ jenis: "SEMUA",
+ tanggal: "",
+ bulan: "SEMUA",
+ tahun: "SEMUA",
+};
+
+const daftarBulan = [
+ { nilai: "1", label: "Januari" },
+ { nilai: "2", label: "Februari" },
+ { nilai: "3", label: "Maret" },
+ { nilai: "4", label: "April" },
+ { nilai: "5", label: "Mei" },
+ { nilai: "6", label: "Juni" },
+ { nilai: "7", label: "Juli" },
+ { nilai: "8", label: "Agustus" },
+ { nilai: "9", label: "September" },
+ { nilai: "10", label: "Oktober" },
+ { nilai: "11", label: "November" },
+ { nilai: "12", label: "Desember" },
+];
+
+/* <--- end ---> */
+
+/* <--- bantuan format data ---> */
+
+function normalisasiAngka(nilai: unknown) {
+ if (typeof nilai === "number") {
+ return Number.isFinite(nilai) ? nilai : 0;
+ }
+
+ if (typeof nilai !== "string") {
+ return 0;
+ }
+
+ const teks = nilai.trim();
+
+ if (!teks) {
+ return 0;
+ }
+
+ const tanpaSimbol = teks.replace(/[^0-9.,-]/g, "");
+
+ if (tanpaSimbol.includes(".") && tanpaSimbol.includes(",")) {
+ const hasil = Number(tanpaSimbol.replace(/\./g, "").replace(",", "."));
+
+ return Number.isFinite(hasil) ? hasil : 0;
+ }
+
+ if (tanpaSimbol.includes(".") && !tanpaSimbol.includes(",")) {
+ const bagian = tanpaSimbol.split(".");
+ const bagianTerakhir = bagian[bagian.length - 1];
+
+ if (bagianTerakhir.length === 2) {
+ const hasil = Number(tanpaSimbol);
+
+ return Number.isFinite(hasil) ? hasil : 0;
+ }
+
+ const hasil = Number(tanpaSimbol.replace(/\./g, ""));
+
+ return Number.isFinite(hasil) ? hasil : 0;
+ }
+
+ if (tanpaSimbol.includes(",") && !tanpaSimbol.includes(".")) {
+ const hasil = Number(tanpaSimbol.replace(",", "."));
+
+ return Number.isFinite(hasil) ? hasil : 0;
+ }
+
+ const hasil = Number(tanpaSimbol);
+
+ return Number.isFinite(hasil) ? hasil : 0;
+}
+
+function formatRupiah(nilai: unknown) {
+  const formatAngka = new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(normalisasiAngka(nilai));
+  return `Rp${formatAngka}`;
+}
+
+function formatRupiahPdf(nilai: unknown) {
+ return `Rp ${new Intl.NumberFormat("id-ID", {
+ minimumFractionDigits: 0,
+ maximumFractionDigits: 0,
+ }).format(normalisasiAngka(nilai))}`;
+}
+
+function formatTanggal(tanggal: string) {
+ if (!tanggal) {
+ return "-";
+ }
+
+ const nilaiTanggal = new Date(tanggal);
+
+ if (Number.isNaN(nilaiTanggal.getTime())) {
+ return "-";
+ }
+
+ return formatTanggalStandar(nilaiTanggal);
+}
+
+function formatJenis(jenis: JenisDeklarasi) {
+ return jenis === "PERJALANAN_DINAS"
+ ? "Perjalanan Dinas"
+ : "Uang Operasional";
+}
+
+function apakahAdmin(role: string) {
+ return (
+ role === "SUPER_ADMIN" ||
+ role === "ADMIN" ||
+ role === "SECTION_HEAD" ||
+ role === "FA"
+ );
+}
+
+/* <--- end ---> */
+
+/* <--- bantuan logo PDF ---> */
+
+async function ubahGambarMenjadiDataUrl(alamat: string) {
+ const respons = await fetch(alamat);
+
+ if (!respons.ok) {
+ throw new Error(`Logo tidak ditemukan pada ${alamat}.`);
+ }
+
+ const blob = await respons.blob();
+
+ return await new Promise<string>((resolve, reject) => {
+ const pembaca = new FileReader();
+
+ pembaca.onload = () => {
+ if (typeof pembaca.result === "string") {
+ resolve(pembaca.result);
+ return;
+ }
+
+ reject(new Error("Logo gagal diubah menjadi data PDF."));
+ };
+
+ pembaca.onerror = () => {
+ reject(new Error("Logo gagal dibaca."));
+ };
+
+ pembaca.readAsDataURL(blob);
+ });
+}
+
+/* <--- end ---> */
+
+export default function HalamanLaporanAdmin() {
+ const router = useRouter();
+
+ const apiUrl =
+ process.env.NEXT_PUBLIC_DEKLARASI_API_URL || "http://localhost:3011";
+
+ const ambilToken = () => {
+ if (typeof window === "undefined") return "";
+
+ return (
+ localStorage.getItem("hcga_access_token") ||
+ sessionStorage.getItem("hcga_access_token") ||
+ ""
+ );
+ };
+
+ const [daftarDeklarasi, setDaftarDeklarasi] =
+ useState<Deklarasi[]>([]);
+
+ const [daftarSaldo, setDaftarSaldo] = useState<Saldo[]>([]);
+
+ const [daftarPengguna, setDaftarPengguna] =
+ useState<Pengguna[]>([]);
+
+ const [filter, setFilter] =
+ useState<FilterLaporan>(filterAwal);
+
+ const [sedangMemuat, setSedangMemuat] = useState(true);
+
+ const [sedangRefresh, setSedangRefresh] = useState(false);
+
+ const [sedangMembuatPdf, setSedangMembuatPdf] =
+ useState(false);
+
+ const [pesanError, setPesanError] = useState("");
+ const [bagianAktif, setBagianAktif] = useState<BagianLaporan>("rincian");
+ const [halaman, setHalaman] = useState(1);
+ const [perHalaman, setPerHalaman] = useState(10);
+
+ /* <--- mengambil data laporan ---> */
+
+ const ambilDataLaporan = useCallback(async () => {
+ setPesanError("");
+ setSedangRefresh(true);
+
+ try {
+ const [
+ responsDeklarasi,
+ responsSaldo,
+ responsPengguna,
+ ] = await Promise.all([
+ fetch(`${apiUrl}/deklarasi/admin/ringkasan`, {
+ headers: { Authorization: `Bearer ${ambilToken()}` },
+ }),
+ fetch(`${apiUrl}/saldo`, {
+ headers: { Authorization: `Bearer ${ambilToken()}` },
+ }),
+ fetch(`${apiUrl}/pengguna`, {
+ headers: { Authorization: `Bearer ${ambilToken()}` },
+ }),
+ ]);
+
+ if (!responsDeklarasi.ok) {
+ throw new Error("Gagal mengambil data deklarasi.");
+ }
+
+ if (!responsSaldo.ok) {
+ throw new Error("Gagal mengambil data saldo.");
+ }
+
+ if (!responsPengguna.ok) {
+ throw new Error("Gagal mengambil data pengguna.");
+ }
+
+ const dataDeklarasi: RingkasanAdmin =
+ await responsDeklarasi.json();
+
+ const dataSaldo: unknown = await responsSaldo.json();
+
+ const dataPengguna: unknown =
+ await responsPengguna.json();
+
+ setDaftarDeklarasi(
+ Array.isArray(dataDeklarasi.daftar_deklarasi)
+ ? dataDeklarasi.daftar_deklarasi
+ : [],
+ );
+
+ setDaftarSaldo(
+ Array.isArray(dataSaldo)
+ ? (dataSaldo as Saldo[])
+ : [],
+ );
+
+ setDaftarPengguna(
+ Array.isArray(dataPengguna)
+ ? (dataPengguna as Pengguna[])
+ : [],
+ );
+ } catch (error) {
+ setPesanError(
+ error instanceof Error
+ ? error.message
+ : "Terjadi kesalahan mengambil laporan.",
+ );
+ } finally {
+ setSedangMemuat(false);
+ setSedangRefresh(false);
+ }
+ }, [apiUrl]);
+
+ /* <--- end ---> */
+
+ /* <--- validasi sesi ---> */
+
+ useEffect(() => {
+ const token = (localStorage.getItem("hcga_access_token") || sessionStorage.getItem("hcga_access_token"));
+
+ const dataPengguna =
+ localStorage.getItem("hcga_user") ||
+ sessionStorage.getItem("hcga_user");
+
+ if (!token || !dataPengguna) {
+ router.replace("/");
+ return;
+ }
+
+ let penggunaTersimpan: PenggunaTersimpan;
+
+ try {
+ penggunaTersimpan = ((p: any) => ({...p, nama: p.nama || p.name, nrp: p.nrp || p.username}))(JSON.parse(dataPengguna));
+ } catch {
+ localStorage.removeItem("hcga_access_token");
+ localStorage.removeItem("hcga_user");
+
+ router.replace("/");
+ return;
+ }
+
+ if (!apakahAdmin(penggunaTersimpan.role)) {
+ router.replace("/hc/deklarasi-dinas");
+ return;
+ }
+
+ void ambilDataLaporan();
+ }, [ambilDataLaporan, router]);
+
+ /* <--- end ---> */
+
+ /* <--- bantuan identitas saldo ---> */
+
+ const cariPemilikSaldo = useCallback(
+ (saldo: Saldo) => {
+ return daftarPengguna.find(
+ (pengguna) =>
+ Number(pengguna.id) === Number(saldo.id_pengguna),
+ );
+ },
+ [daftarPengguna],
+ );
+
+ const ambilNamaSaldo = useCallback(
+ (saldo: Saldo) => {
+ return (
+ saldo.nama_pengguna ||
+ saldo.nama ||
+ cariPemilikSaldo(saldo)?.nama ||
+ "Karyawan tidak ditemukan"
+ );
+ },
+ [cariPemilikSaldo],
+ );
+
+ const ambilNrpSaldo = useCallback(
+ (saldo: Saldo) => {
+ return saldo.nrp || cariPemilikSaldo(saldo)?.nrp || "-";
+ },
+ [cariPemilikSaldo],
+ );
+
+ /* <--- end ---> */
+
+ /* <--- pilihan filter ---> */
+
+ const daftarKaryawan = useMemo(() => {
+ return daftarPengguna
+ .filter((pengguna) => pengguna.role === "KARYAWAN")
+ .sort((a, b) => a.nama.localeCompare(b.nama));
+ }, [daftarPengguna]);
+
+ const daftarTahun = useMemo(() => {
+ const hasil = new Set<number>();
+
+ daftarDeklarasi.forEach((deklarasi) => {
+ const tanggal = new Date(deklarasi.tanggal_kegiatan);
+
+ if (!Number.isNaN(tanggal.getTime())) {
+ hasil.add(tanggal.getFullYear());
+ }
+ });
+
+ daftarSaldo.forEach((saldo) => {
+ const tanggal = new Date(saldo.tanggal_transfer);
+
+ if (!Number.isNaN(tanggal.getTime())) {
+ hasil.add(tanggal.getFullYear());
+ }
+ });
+
+ hasil.add(new Date().getFullYear());
+
+ return Array.from(hasil).sort((a, b) => b - a);
+ }, [daftarDeklarasi, daftarSaldo]);
+
+ /* <--- end ---> */
+
+ /* <--- pemeriksaan periode ---> */
+
+ const cocokPeriode = useCallback(
+ (tanggalSumber: string) => {
+ if (!tanggalSumber) {
+ return false;
+ }
+
+ const tanggal = new Date(tanggalSumber);
+
+ if (Number.isNaN(tanggal.getTime())) {
+ return false;
+ }
+
+ const cocokTanggal =
+ !filter.tanggal ||
+ tanggalSumber.slice(0, 10) === filter.tanggal;
+
+ const cocokBulan =
+ filter.bulan === "SEMUA" ||
+ tanggal.getMonth() + 1 === Number(filter.bulan);
+
+ const cocokTahun =
+ filter.tahun === "SEMUA" ||
+ tanggal.getFullYear() === Number(filter.tahun);
+
+ return cocokTanggal && cocokBulan && cocokTahun;
+ },
+ [filter.tanggal, filter.bulan, filter.tahun],
+ );
+
+ /* <--- end ---> */
+
+ /* <--- deklarasi sesuai filter ---> */
+
+ const deklarasiTersaring = useMemo(() => {
+ const kataKunci = filter.kata_kunci
+ .trim()
+ .toLowerCase();
+
+ return daftarDeklarasi
+ .filter((deklarasi) => {
+ const cocokKataKunci =
+ !kataKunci ||
+ (deklarasi.kode_deklarasi || "")
+ .toLowerCase()
+ .includes(kataKunci) ||
+ (deklarasi.nama_pengguna || "")
+ .toLowerCase()
+ .includes(kataKunci) ||
+ (deklarasi.nrp || "")
+ .toLowerCase()
+ .includes(kataKunci) ||
+ (deklarasi.lokasi || "")
+ .toLowerCase()
+ .includes(kataKunci) ||
+ (deklarasi.keterangan || "")
+ .toLowerCase()
+ .includes(kataKunci);
+
+ const cocokPengguna =
+ filter.id_pengguna === "SEMUA" ||
+ Number(deklarasi.id_pengguna) ===
+ Number(filter.id_pengguna);
+
+ const cocokStatus =
+ filter.status === "SEMUA" ||
+ deklarasi.status === filter.status;
+
+ const cocokJenis =
+ filter.jenis === "SEMUA" ||
+ deklarasi.jenis_deklarasi === filter.jenis;
+
+ return (
+ cocokKataKunci &&
+ cocokPengguna &&
+ cocokStatus &&
+ cocokJenis &&
+ cocokPeriode(deklarasi.tanggal_kegiatan)
+ );
+ })
+ .sort(
+ (a, b) =>
+ new Date(b.tanggal_kegiatan).getTime() -
+ new Date(a.tanggal_kegiatan).getTime(),
+ );
+ }, [daftarDeklarasi, filter, cocokPeriode]);
+
+ /* <--- end ---> */
+
+ /* <--- saldo sesuai filter ---> */
+
+ const saldoTersaring = useMemo(() => {
+ const kataKunci = filter.kata_kunci
+ .trim()
+ .toLowerCase();
+
+ return daftarSaldo
+ .filter((saldo) => {
+ const cocokKataKunci =
+ !kataKunci ||
+ ambilNamaSaldo(saldo)
+ .toLowerCase()
+ .includes(kataKunci) ||
+ ambilNrpSaldo(saldo)
+ .toLowerCase()
+ .includes(kataKunci) ||
+ (saldo.lokasi || "")
+ .toLowerCase()
+ .includes(kataKunci) ||
+ (saldo.keterangan || "")
+ .toLowerCase()
+ .includes(kataKunci);
+
+ const cocokPengguna =
+ filter.id_pengguna === "SEMUA" ||
+ Number(saldo.id_pengguna) ===
+ Number(filter.id_pengguna);
+
+ const cocokJenis =
+ filter.jenis === "SEMUA" ||
+ saldo.jenis_saldo === filter.jenis;
+
+ return (
+ cocokKataKunci &&
+ cocokPengguna &&
+ cocokJenis &&
+ cocokPeriode(saldo.tanggal_transfer)
+ );
+ })
+ .sort(
+ (a, b) =>
+ new Date(b.tanggal_transfer).getTime() -
+ new Date(a.tanggal_transfer).getTime(),
+ );
+ }, [
+ daftarSaldo,
+ filter,
+ ambilNamaSaldo,
+ ambilNrpSaldo,
+ cocokPeriode,
+ ]);
+
+ /* <--- end ---> */
+
+ /*
+ * Setiap saldo.id menghasilkan tepat satu baris.
+ * Tidak ada penggabungan berdasarkan:
+ * nama, NRP, jenis, lokasi, atau tanggal.
+ */
+
+ const rincianSaldo = useMemo<RincianSaldo[]>(() => {
+ return saldoTersaring.map((saldo) => {
+ const deklarasiMilikSaldo = deklarasiTersaring
+ .filter(
+ (deklarasi) =>
+ deklarasi.id_saldo !== null &&
+ Number(deklarasi.id_saldo) === Number(saldo.id),
+ )
+ .sort(
+ (a, b) =>
+ new Date(a.tanggal_kegiatan).getTime() -
+ new Date(b.tanggal_kegiatan).getTime(),
+ );
+
+ const penggunaanDariDeklarasi =
+ deklarasiMilikSaldo.reduce(
+ (total, deklarasi) =>
+ total +
+ normalisasiAngka(deklarasi.total_nominal),
+ 0,
+ );
+
+ const penggunaanBackend =
+ saldo.total_penggunaan !== undefined &&
+ saldo.total_penggunaan !== null
+ ? normalisasiAngka(saldo.total_penggunaan)
+ : 0;
+
+ const totalPenggunaan =
+ penggunaanBackend > 0
+ ? penggunaanBackend
+ : penggunaanDariDeklarasi;
+
+ const totalTransfer = normalisasiAngka(
+ saldo.nominal_transfer,
+ );
+
+ const selisih = totalTransfer - totalPenggunaan;
+
+ return {
+ saldo,
+ nama: ambilNamaSaldo(saldo),
+ nrp: ambilNrpSaldo(saldo),
+ tanggalTransfer: saldo.tanggal_transfer,
+ totalTransfer,
+ totalPenggunaan,
+ danaBelumDigunakan: Math.max(selisih, 0),
+ uangPribadi: Math.max(-selisih, 0),
+ daftarDeklarasi: deklarasiMilikSaldo,
+ };
+ });
+ }, [
+ saldoTersaring,
+ deklarasiTersaring,
+ ambilNamaSaldo,
+ ambilNrpSaldo,
+ ]);
+
+ /* <--- end ---> */
+
+ /* <--- ringkasan laporan ---> */
+
+ const ringkasanLaporan = useMemo(() => {
+ const totalTransfer = rincianSaldo.reduce(
+ (total, item) => total + item.totalTransfer,
+ 0,
+ );
+
+ const totalPenggunaan = rincianSaldo.reduce(
+ (total, item) => total + item.totalPenggunaan,
+ 0,
+ );
+
+ const totalDanaBelumDigunakan =
+ rincianSaldo.reduce(
+ (total, item) =>
+ total + item.danaBelumDigunakan,
+ 0,
+ );
+
+ const totalUangPribadi = rincianSaldo.reduce(
+ (total, item) => total + item.uangPribadi,
+ 0,
+ );
+
+ return {
+ totalDeklarasi: deklarasiTersaring.length,
+ totalTransfer,
+ totalPenggunaan,
+ totalDanaBelumDigunakan,
+ totalUangPribadi,
+
+ totalDraft: deklarasiTersaring.filter(
+ (item) => item.status === "DRAFT",
+ ).length,
+
+ totalDiajukan: deklarasiTersaring.filter(
+ (item) => item.status === "DIAJUKAN",
+ ).length,
+
+ totalDiverifikasi: deklarasiTersaring.filter(
+ (item) => item.status === "DIVERIFIKASI",
+ ).length,
+
+ totalDisetujui: deklarasiTersaring.filter(
+ (item) => item.status === "DISETUJUI",
+ ).length,
+
+ totalDitolak: deklarasiTersaring.filter(
+ (item) => item.status === "DITOLAK",
+ ).length,
+ };
+ }, [rincianSaldo, deklarasiTersaring]);
+
+ const daftarDanaBelumDigunakan = useMemo(() => {
+ return rincianSaldo
+ .filter((item) => item.danaBelumDigunakan > 0)
+ .sort(
+ (a, b) =>
+ new Date(b.tanggalTransfer).getTime() -
+ new Date(a.tanggalTransfer).getTime(),
+ );
+ }, [rincianSaldo]);
+
+ const daftarUangPribadi = useMemo(() => {
+ return rincianSaldo
+ .filter((item) => item.uangPribadi > 0)
+ .sort(
+ (a, b) =>
+ new Date(b.tanggalTransfer).getTime() -
+ new Date(a.tanggalTransfer).getTime(),
+ );
+ }, [rincianSaldo]);
+
+ /* <--- end ---> */
+
+ /* <--- teks periode ---> */
+
+ const teksPeriode = useMemo(() => {
+ if (filter.tanggal) {
+ return formatTanggal(filter.tanggal);
+ }
+
+ if (
+ filter.bulan !== "SEMUA" &&
+ filter.tahun !== "SEMUA"
+ ) {
+ const bulan =
+ daftarBulan.find(
+ (item) => item.nilai === filter.bulan,
+ )?.label || "";
+
+ return `${bulan} ${filter.tahun}`;
+ }
+
+ if (filter.bulan !== "SEMUA") {
+ return (
+ daftarBulan.find(
+ (item) => item.nilai === filter.bulan,
+ )?.label || "Semua Periode"
+ );
+ }
+
+ if (filter.tahun !== "SEMUA") {
+ return `Tahun ${filter.tahun}`;
+ }
+
+ return "Semua Periode";
+ }, [filter.tanggal, filter.bulan, filter.tahun]);
+
+ /* <--- end ---> */
+
+ /* <--- aksi filter ---> */
+
+ const ubahFilter = (
+ bagian: keyof FilterLaporan,
+ nilai: string,
+ ) => {
+ setFilter((sebelumnya) => ({
+ ...sebelumnya,
+ [bagian]: nilai,
+ }));
+ };
+
+ const resetFilter = () => {
+ setFilter(filterAwal);
+ };
+
+ /* <--- end ---> */
+
+ /* <--- membuat PDF ---> */
+
+ const unduhPdf = async () => {
+ setSedangMembuatPdf(true);
+ setPesanError("");
+
+ try {
+ const [modulJsPdf, modulAutoTable] =
+ await Promise.all([
+ import("jspdf"),
+ import("jspdf-autotable"),
+ ]);
+
+ const { jsPDF } = modulJsPdf;
+ const autoTable = modulAutoTable.default;
+
+ const pdf = new jsPDF({
+ orientation: "landscape",
+ unit: "mm",
+ format: "a4",
+ compress: true,
+ });
+
+ const lebarHalaman =
+ pdf.internal.pageSize.getWidth();
+
+ const tinggiHalaman =
+ pdf.internal.pageSize.getHeight();
+
+ const marginLuar = 10;
+ const marginBawah = 11;
+ const lebarTabel = 264;
+
+ const marginTabel =
+ (lebarHalaman - lebarTabel) / 2;
+
+ const warnaMerah: [number, number, number] = [
+ 8, 104, 246,
+ ];
+
+ const warnaMerahGelap: [
+ number,
+ number,
+ number,
+ ] = [13, 49, 92];
+
+ const warnaAbu: [number, number, number] = [
+ 71, 85, 105,
+ ];
+
+ const warnaGaris: [number, number, number] = [
+ 203, 213, 225,
+ ];
+
+ let posisiY = marginLuar;
+
+ const ambilPosisiAkhirTabel = () => {
+ return (
+ (pdf as typeof pdf & PdfDenganAutoTable)
+ .lastAutoTable?.finalY ?? posisiY
+ );
+ };
+
+ const halamanBaru = () => {
+ pdf.addPage("a4", "landscape");
+ posisiY = marginLuar;
+ };
+
+ const pastikanRuang = (tinggiMinimal: number) => {
+ if (
+ posisiY + tinggiMinimal >
+ tinggiHalaman - marginBawah
+ ) {
+ halamanBaru();
+ }
+ };
+
+ const gambarJudulBagian = (
+ judul: string,
+ tinggiMinimalTabel = 18,
+ ) => {
+ pastikanRuang(9 + tinggiMinimalTabel);
+
+ pdf.setFillColor(...warnaMerah);
+
+ pdf.rect(
+ marginLuar,
+ posisiY,
+ lebarHalaman - marginLuar * 2,
+ 1.2,
+ "F",
+ );
+
+ posisiY += 5;
+
+ pdf.setFont("helvetica", "bold");
+ pdf.setFontSize(10.5);
+ pdf.setTextColor(17, 24, 39);
+
+ pdf.text(judul, marginLuar, posisiY);
+
+ posisiY += 4;
+ };
+
+ const gayaDasarTabel = {
+ theme: "grid" as const,
+ showHead: "everyPage" as const,
+ pageBreak: "auto" as const,
+ rowPageBreak: "avoid" as const,
+
+ margin: {
+ top: marginLuar,
+ right: marginTabel,
+ bottom: marginBawah,
+ left: marginTabel,
+ },
+
+ tableWidth: lebarTabel,
+
+ styles: {
+ font: "helvetica",
+ fontSize: 7.4,
+ cellPadding: 2.4,
+ minCellHeight: 7,
+ valign: "middle" as const,
+ overflow: "linebreak" as const,
+ lineColor: warnaGaris,
+ lineWidth: 0.18,
+ textColor: [31, 41, 55] as [
+ number,
+ number,
+ number,
+ ],
+ },
+
+ headStyles: {
+ fillColor: warnaMerah,
+ textColor: [255, 255, 255] as [
+ number,
+ number,
+ number,
+ ],
+ fontStyle: "bold" as const,
+ valign: "middle" as const,
+ halign: "center" as const,
+ minCellHeight: 9,
+ },
+
+ alternateRowStyles: {
+ fillColor: [248, 250, 252] as [
+ number,
+ number,
+ number,
+ ],
+ },
+ };
+
+ /* <--- header PDF ---> */
+
+ let logoDataUrl = "";
+
+ try {
+ logoDataUrl =
+ await ubahGambarMenjadiDataUrl(
+ "/PPA_cut.png",
+ );
+ } catch (error) {
+ console.error(
+ "Logo PDF gagal dimuat:",
+ error,
+ );
+ }
+
+ pdf.setDrawColor(...warnaGaris);
+ pdf.setLineWidth(0.3);
+
+ pdf.roundedRect(
+ marginLuar,
+ posisiY,
+ lebarHalaman - marginLuar * 2,
+ 30,
+ 1.5,
+ 1.5,
+ "S",
+ );
+
+ if (logoDataUrl) {
+ pdf.addImage(
+ logoDataUrl,
+ "PNG",
+ marginLuar + 5,
+ posisiY + 3,
+ 24,
+ 24,
+ "logo-ppa",
+ "FAST",
+ );
+ }
+
+ pdf.line(
+ marginLuar + 35,
+ posisiY,
+ marginLuar + 35,
+ posisiY + 30,
+ );
+
+ pdf.line(
+ lebarHalaman - marginLuar - 55,
+ posisiY,
+ lebarHalaman - marginLuar - 55,
+ posisiY + 30,
+ );
+
+ const tengahHeader =
+ marginLuar +
+ 35 +
+ (lebarHalaman - marginLuar * 2 - 90) / 2;
+
+ pdf.setFont("helvetica", "bold");
+ pdf.setTextColor(...warnaMerah);
+ pdf.setFontSize(12);
+
+ pdf.text(
+ "PUTRA PERKASA ABADI",
+ tengahHeader,
+ posisiY + 8,
+ {
+ align: "center",
+ },
+ );
+
+ pdf.setTextColor(17, 24, 39);
+ pdf.setFontSize(16);
+
+ pdf.text(
+ "LAPORAN DEKLARASI KEUANGAN",
+ tengahHeader,
+ posisiY + 17,
+ {
+ align: "center",
+ },
+ );
+
+ pdf.setFont("helvetica", "normal");
+ pdf.setFontSize(8);
+ pdf.setTextColor(...warnaAbu);
+
+ pdf.text(
+ "Perjalanan Dinas dan Uang Operasional",
+ tengahHeader,
+ posisiY + 23,
+ {
+ align: "center",
+ },
+ );
+
+ pdf.setFont("helvetica", "bold");
+ pdf.setTextColor(...warnaMerahGelap);
+ pdf.setFontSize(8);
+
+ pdf.text(
+ "FORM LAPORAN",
+ lebarHalaman - marginLuar - 50,
+ posisiY + 10,
+ );
+
+ pdf.setFont("helvetica", "normal");
+ pdf.setTextColor(55, 65, 81);
+ pdf.setFontSize(7);
+
+ pdf.text(
+ `Periode: ${teksPeriode}`,
+ lebarHalaman - marginLuar - 50,
+ posisiY + 16,
+ {
+ maxWidth: 45,
+ },
+ );
+
+ posisiY += 34;
+
+ pdf.setFillColor(...warnaMerah);
+
+ pdf.rect(
+ marginLuar,
+ posisiY,
+ lebarHalaman - marginLuar * 2,
+ 1.3,
+ "F",
+ );
+
+ posisiY += 5;
+
+ /* <--- kartu ringkasan PDF ---> */
+
+ const kartuRingkasan = [
+ {
+ label: "Total Deklarasi",
+ nilai: String(
+ ringkasanLaporan.totalDeklarasi,
+ ),
+ },
+ {
+ label: "Total Transfer",
+ nilai: formatRupiahPdf(
+ ringkasanLaporan.totalTransfer,
+ ),
+ },
+ {
+ label: "Total Penggunaan",
+ nilai: formatRupiahPdf(
+ ringkasanLaporan.totalPenggunaan,
+ ),
+ },
+ {
+ label: "Dana Belum Digunakan",
+ nilai: formatRupiahPdf(
+ ringkasanLaporan
+ .totalDanaBelumDigunakan,
+ ),
+ },
+ {
+ label: "Uang Pribadi",
+ nilai: formatRupiahPdf(
+ ringkasanLaporan.totalUangPribadi,
+ ),
+ },
+ ];
+
+ const jarakKartu = 3;
+
+ const lebarKartu =
+ (lebarHalaman -
+ marginLuar * 2 -
+ jarakKartu * 4) /
+ 5;
+
+ kartuRingkasan.forEach((item, index) => {
+ const posisiX =
+ marginLuar +
+ index * (lebarKartu + jarakKartu);
+
+ pdf.setDrawColor(...warnaGaris);
+ pdf.setFillColor(255, 255, 255);
+
+ pdf.roundedRect(
+ posisiX,
+ posisiY,
+ lebarKartu,
+ 19,
+ 1.8,
+ 1.8,
+ "FD",
+ );
+
+ pdf.setFillColor(...warnaMerah);
+
+ pdf.roundedRect(
+ posisiX,
+ posisiY,
+ lebarKartu,
+ 1.2,
+ 0.5,
+ 0.5,
+ "F",
+ );
+
+ pdf.setFont("helvetica", "normal");
+ pdf.setFontSize(6.8);
+ pdf.setTextColor(100, 116, 139);
+
+ pdf.text(
+ item.label,
+ posisiX + 3.5,
+ posisiY + 7,
+ {
+ maxWidth: lebarKartu - 7,
+ },
+ );
+
+ pdf.setFont("helvetica", "bold");
+ pdf.setFontSize(9.5);
+ pdf.setTextColor(17, 24, 39);
+
+ pdf.text(
+ item.nilai,
+ posisiX + 3.5,
+ posisiY + 14.5,
+ {
+ maxWidth: lebarKartu - 7,
+ },
+ );
+ });
+
+ posisiY += 23;
+
+ gambarJudulBagian("Ringkasan Status", 15);
+
+ autoTable(pdf, {
+ ...gayaDasarTabel,
+ startY: posisiY,
+
+ head: [
+ [
+ "Draft",
+ "Diajukan",
+ "Diverifikasi",
+ "Disetujui",
+ "Ditolak",
+ ],
+ ],
+
+ body: [
+ [
+ String(ringkasanLaporan.totalDraft),
+ String(ringkasanLaporan.totalDiajukan),
+ String(
+ ringkasanLaporan.totalDiverifikasi,
+ ),
+ String(
+ ringkasanLaporan.totalDisetujui,
+ ),
+ String(ringkasanLaporan.totalDitolak),
+ ],
+ ],
+
+ styles: {
+ ...gayaDasarTabel.styles,
+ halign: "center",
+ valign: "middle",
+ fontSize: 8,
+ },
+ });
+
+ posisiY = ambilPosisiAkhirTabel() + 6;
+
+ gambarJudulBagian(
+ "Rincian Transfer dan Penggunaan",
+ 25,
+ );
+
+ autoTable(pdf, {
+ ...gayaDasarTabel,
+ startY: posisiY,
+
+ head: [
+ [
+ "Karyawan",
+ "Tanggal Transfer",
+ "Jenis / Lokasi",
+ "Deklarasi Terhubung",
+ "Transfer",
+ "Penggunaan",
+ "Belum Digunakan",
+ "Uang Pribadi",
+ ],
+ ],
+
+ body:
+ rincianSaldo.length > 0
+ ? rincianSaldo.map((item) => [
+ `${item.nama}\nNRP ${item.nrp}`,
+ formatTanggal(item.tanggalTransfer),
+ `${formatJenis(
+ item.saldo.jenis_saldo,
+ )}\n${item.saldo.lokasi || "-"}`,
+ item.daftarDeklarasi.length > 0
+ ? item.daftarDeklarasi
+ .map(
+ (deklarasi) =>
+ deklarasi.kode_deklarasi,
+ )
+ .join("\n")
+ : "Belum ada deklarasi",
+ formatRupiahPdf(
+ item.totalTransfer,
+ ),
+ formatRupiahPdf(
+ item.totalPenggunaan,
+ ),
+ formatRupiahPdf(
+ item.danaBelumDigunakan,
+ ),
+ formatRupiahPdf(item.uangPribadi),
+ ])
+ : [
+ [
+ "Data saldo tidak ditemukan.",
+ "",
+ "",
+ "",
+ "",
+ "",
+ "",
+ "",
+ ],
+ ],
+
+ columnStyles: {
+ 0: { cellWidth: 38 },
+ 1: {
+ cellWidth: 28,
+ halign: "center",
+ },
+ 2: { cellWidth: 35 },
+ 3: { cellWidth: 43 },
+ 4: {
+ cellWidth: 30,
+ halign: "right",
+ },
+ 5: {
+ cellWidth: 30,
+ halign: "right",
+ },
+ 6: {
+ cellWidth: 32,
+ halign: "right",
+ },
+ 7: {
+ cellWidth: 28,
+ halign: "right",
+ },
+ },
+ });
+
+ posisiY = ambilPosisiAkhirTabel() + 6;
+
+ if (daftarDanaBelumDigunakan.length > 0) {
+ gambarJudulBagian(
+ "Dana Belum Digunakan",
+ 24,
+ );
+
+ autoTable(pdf, {
+ ...gayaDasarTabel,
+ startY: posisiY,
+
+ head: [
+ [
+ "Karyawan",
+ "Tanggal Transfer",
+ "Jenis / Lokasi",
+ "Deklarasi Terhubung",
+ "Dana Belum Digunakan",
+ ],
+ ],
+
+ body: daftarDanaBelumDigunakan.map(
+ (item) => [
+ `${item.nama}\nNRP ${item.nrp}`,
+ formatTanggal(item.tanggalTransfer),
+ `${formatJenis(
+ item.saldo.jenis_saldo,
+ )}\n${item.saldo.lokasi || "-"}`,
+ item.daftarDeklarasi.length > 0
+ ? item.daftarDeklarasi
+ .map(
+ (deklarasi) =>
+ deklarasi.kode_deklarasi,
+ )
+ .join("\n")
+ : "Belum ada deklarasi",
+ formatRupiahPdf(
+ item.danaBelumDigunakan,
+ ),
+ ],
+ ),
+
+ columnStyles: {
+ 0: { cellWidth: 50 },
+ 1: {
+ cellWidth: 38,
+ halign: "center",
+ },
+ 2: { cellWidth: 54 },
+ 3: { cellWidth: 76 },
+ 4: {
+ cellWidth: 46,
+ halign: "right",
+ },
+ },
+
+ alternateRowStyles: {
+ fillColor: [255, 251, 235],
+ },
+ });
+
+ posisiY = ambilPosisiAkhirTabel() + 6;
+ }
+
+ if (daftarUangPribadi.length > 0) {
+ gambarJudulBagian(
+ "Saldo Minus / Uang Pribadi",
+ 24,
+ );
+
+ autoTable(pdf, {
+ ...gayaDasarTabel,
+ startY: posisiY,
+
+ head: [
+ [
+ "Karyawan",
+ "Tanggal Transfer",
+ "Transfer",
+ "Penggunaan",
+ "Uang Pribadi",
+ ],
+ ],
+
+ body: daftarUangPribadi.map((item) => [
+ `${item.nama}\nNRP ${item.nrp}`,
+ formatTanggal(item.tanggalTransfer),
+ formatRupiahPdf(item.totalTransfer),
+ formatRupiahPdf(item.totalPenggunaan),
+ formatRupiahPdf(item.uangPribadi),
+ ]),
+
+ columnStyles: {
+ 0: { cellWidth: 60 },
+ 1: {
+ cellWidth: 48,
+ halign: "center",
+ },
+ 2: {
+ cellWidth: 52,
+ halign: "right",
+ },
+ 3: {
+ cellWidth: 52,
+ halign: "right",
+ },
+ 4: {
+ cellWidth: 52,
+ halign: "right",
+ },
+ },
+
+ alternateRowStyles: {
+ fillColor: [254, 242, 242],
+ },
+ });
+
+ posisiY = ambilPosisiAkhirTabel() + 6;
+ }
+
+ gambarJudulBagian("Data Deklarasi", 25);
+
+ autoTable(pdf, {
+ ...gayaDasarTabel,
+ startY: posisiY,
+
+ head: [
+ [
+ "Kode",
+ "Karyawan",
+ "Jenis",
+ "Tanggal Kegiatan",
+ "Lokasi",
+ "Status",
+ "Nominal",
+ ],
+ ],
+
+ body:
+ deklarasiTersaring.length > 0
+ ? deklarasiTersaring.map(
+ (deklarasi) => [
+ deklarasi.kode_deklarasi,
+ `${deklarasi.nama_pengguna}\nNRP ${deklarasi.nrp}`,
+ formatJenis(
+ deklarasi.jenis_deklarasi,
+ ),
+ formatTanggal(
+ deklarasi.tanggal_kegiatan,
+ ),
+ deklarasi.lokasi || "-",
+ deklarasi.status,
+ formatRupiahPdf(
+ deklarasi.total_nominal,
+ ),
+ ],
+ )
+ : [
+ [
+ "Data deklarasi tidak ditemukan.",
+ "",
+ "",
+ "",
+ "",
+ "",
+ "",
+ ],
+ ],
+
+ columnStyles: {
+ 0: { cellWidth: 43 },
+ 1: { cellWidth: 42 },
+ 2: { cellWidth: 38 },
+ 3: {
+ cellWidth: 35,
+ halign: "center",
+ },
+ 4: { cellWidth: 33 },
+ 5: {
+ cellWidth: 31,
+ halign: "center",
+ },
+ 6: {
+ cellWidth: 42,
+ halign: "right",
+ },
+ },
+
+ didParseCell: (data) => {
+ if (
+ data.section !== "body" ||
+ data.column.index !== 5
+ ) {
+ return;
+ }
+
+ const status = String(
+ data.cell.raw || "",
+ ) as StatusDeklarasi;
+
+ data.cell.styles.fontStyle = "bold";
+ data.cell.styles.halign = "center";
+
+ if (status === "DRAFT") {
+ data.cell.styles.fillColor = [
+ 241, 245, 249,
+ ];
+ data.cell.styles.textColor = [
+ 71, 85, 105,
+ ];
+ } else if (status === "DIAJUKAN") {
+ data.cell.styles.fillColor = [
+ 239, 246, 255,
+ ];
+ data.cell.styles.textColor = [
+ 29, 78, 216,
+ ];
+ } else if (
+ status === "DIVERIFIKASI"
+ ) {
+ data.cell.styles.fillColor = [
+ 255, 251, 235,
+ ];
+ data.cell.styles.textColor = [
+ 180, 83, 9,
+ ];
+ } else if (
+ status === "DISETUJUI"
+ ) {
+ data.cell.styles.fillColor = [
+ 236, 253, 245,
+ ];
+ data.cell.styles.textColor = [
+ 5, 150, 105,
+ ];
+ } else if (status === "DITOLAK") {
+ data.cell.styles.fillColor = [
+ 254, 242, 242,
+ ];
+ data.cell.styles.textColor = [
+ 220, 38, 38,
+ ];
+ }
+ },
+ });
+
+ posisiY = ambilPosisiAkhirTabel() + 3;
+
+ /* <--- tanda tangan ringkas ---> */
+
+ const tinggiAreaTandaTangan = 22;
+ const batasBawahTandaTangan =
+ tinggiHalaman -
+ marginBawah -
+ tinggiAreaTandaTangan;
+
+ if (posisiY > batasBawahTandaTangan) {
+ const sisaRuang =
+ tinggiHalaman -
+ marginBawah -
+ posisiY;
+
+ if (sisaRuang >= 17) {
+ posisiY += 1;
+ } else {
+ halamanBaru();
+ }
+ }
+
+ pdf.setFillColor(...warnaMerah);
+
+ pdf.rect(
+ marginLuar,
+ posisiY,
+ lebarHalaman - marginLuar * 2,
+ 1,
+ "F",
+ );
+
+ posisiY += 4;
+
+ const lebarAreaTandaTangan =
+ (lebarHalaman - marginLuar * 2) / 3;
+
+ const daftarTandaTangan = [
+ {
+ label: "Dibuat oleh,",
+ nama: "Admin / FA",
+ },
+ {
+ label: "Diperiksa oleh,",
+ nama: "Atasan Terkait",
+ },
+ {
+ label: "Disetujui oleh,",
+ nama: "Manajemen",
+ },
+ ];
+
+ daftarTandaTangan.forEach(
+ (item, index) => {
+ const posisiTengah =
+ marginLuar +
+ lebarAreaTandaTangan * index +
+ lebarAreaTandaTangan / 2;
+
+ pdf.setFont("helvetica", "normal");
+ pdf.setFontSize(7.5);
+ pdf.setTextColor(31, 41, 55);
+
+ pdf.text(
+ item.label,
+ posisiTengah,
+ posisiY,
+ {
+ align: "center",
+ },
+ );
+
+ pdf.setDrawColor(148, 163, 184);
+ pdf.setLineWidth(0.2);
+
+ pdf.line(
+ posisiTengah - 21,
+ posisiY + 12,
+ posisiTengah + 21,
+ posisiY + 12,
+ );
+
+ pdf.setFont("helvetica", "bold");
+ pdf.setFontSize(7.5);
+
+ pdf.text(
+ item.nama,
+ posisiTengah,
+ posisiY + 16,
+ {
+ align: "center",
+ },
+ );
+ },
+ );
+
+ /* <--- nomor halaman ---> */
+
+ const jumlahHalaman =
+ pdf.getNumberOfPages();
+
+ for (
+ let halaman = 1;
+ halaman <= jumlahHalaman;
+ halaman += 1
+ ) {
+ pdf.setPage(halaman);
+
+ pdf.setFont("helvetica", "normal");
+ pdf.setFontSize(7);
+ pdf.setTextColor(100, 116, 139);
+
+ pdf.text(
+ `Halaman ${halaman} dari ${jumlahHalaman}`,
+ lebarHalaman - marginLuar,
+ tinggiHalaman - 5,
+ {
+ align: "right",
+ },
+ );
+ }
+
+ const tanggalFile = new Date()
+ .toISOString()
+ .slice(0, 10);
+
+ pdf.save(
+ `Laporan-Deklarasi-${tanggalFile}.pdf`,
+ );
+ } catch (error) {
+ console.error("Gagal membuat PDF:", error);
+
+ setPesanError(
+ error instanceof Error
+ ? error.message
+ : "Gagal membuat file PDF.",
+ );
+ } finally {
+ setSedangMembuatPdf(false);
+ }
+ };
+
+ /* <--- end ---> */
+
+ const s = adminStyles;
+ const NADA_STATUS: Record<StatusDeklarasi, Nada> = {
+  DRAFT: "abu",
+  DIAJUKAN: "kuning",
+  DIVERIFIKASI: "biru",
+  DISETUJUI: "hijau",
+  DITOLAK: "merah",
+ };
+ const LABEL_STATUS: Record<StatusDeklarasi, string> = {
+  DRAFT: "Draft",
+  DIAJUKAN: "Diajukan",
+  DIVERIFIKASI: "Diverifikasi",
+  DISETUJUI: "Disetujui",
+  DITOLAK: "Ditolak",
+ };
+ const WARNA_BAR: Record<StatusDeklarasi, string> = {
+  DRAFT: "#8a9ab0",
+  DIAJUKAN: "#c99a2e",
+  DIVERIFIKASI: "#2457a8",
+  DISETUJUI: "#2f6b45",
+  DITOLAK: "#b4342a",
+ };
+ const komposisiStatus: { status: StatusDeklarasi; jumlah: number }[] = [
+  { status: "DRAFT", jumlah: ringkasanLaporan.totalDraft },
+  { status: "DIAJUKAN", jumlah: ringkasanLaporan.totalDiajukan },
+  { status: "DIVERIFIKASI", jumlah: ringkasanLaporan.totalDiverifikasi },
+  { status: "DISETUJUI", jumlah: ringkasanLaporan.totalDisetujui },
+  { status: "DITOLAK", jumlah: ringkasanLaporan.totalDitolak },
+ ];
+ const persenTerpakai =
+  ringkasanLaporan.totalTransfer > 0
+   ? Math.round((ringkasanLaporan.totalPenggunaan / ringkasanLaporan.totalTransfer) * 100)
+   : 0;
+ const filterAktif = JSON.stringify(filter) !== JSON.stringify(filterAwal);
+
+ const DAFTAR_BAGIAN: { kunci: BagianLaporan; label: string; jumlah: number }[] = [
+  { kunci: "rincian", label: "Rincian transfer", jumlah: rincianSaldo.length },
+  { kunci: "deklarasi", label: "Data deklarasi", jumlah: deklarasiTersaring.length },
+  { kunci: "belum", label: "Dana belum digunakan", jumlah: daftarDanaBelumDigunakan.length },
+  { kunci: "pribadi", label: "Uang pribadi", jumlah: daftarUangPribadi.length },
+ ];
+ const totalBaris =
+  bagianAktif === "deklarasi"
+   ? deklarasiTersaring.length
+   : bagianAktif === "belum"
+    ? daftarDanaBelumDigunakan.length
+    : bagianAktif === "pribadi"
+     ? daftarUangPribadi.length
+     : rincianSaldo.length;
+ const halamanAktif = Math.min(halaman, Math.max(1, Math.ceil(totalBaris / perHalaman)));
+ const potong = <T,>(daftar: T[]) => daftar.slice((halamanAktif - 1) * perHalaman, halamanAktif * perHalaman);
+ const ubahFilterHalaman = (bagian: keyof FilterLaporan, nilai: string) => {
+  ubahFilter(bagian, nilai);
+  setHalaman(1);
+ };
+ const daftarSaldoTampil =
+  bagianAktif === "belum" ? daftarDanaBelumDigunakan : bagianAktif === "pribadi" ? daftarUangPribadi : rincianSaldo;
+
+ if (sedangMemuat) {
+  return (
+   <div className={s.halaman}>
+    <div className={s.kosong}>
+     <RefreshCw className={s.putar} aria-hidden="true" />
+     Memuat laporan admin...
+    </div>
+   </div>
+  );
+ }
+
+ return (
+  <div className={s.halaman}>
+   <KepalaHalaman
+    crumb="Deklarasi Dinas / Laporan"
+    judul="Laporan Deklarasi"
+    sub={`Periode: ${teksPeriode}. Setiap transfer ditampilkan terpisah berdasarkan ID saldo dan tanggal transfer.`}
+    aksi={
+     <>
+      <button type="button" className={s.tombolSekunder} onClick={ambilDataLaporan} disabled={sedangRefresh}>
+       <RefreshCw className={sedangRefresh ? s.putar : undefined} aria-hidden="true" />
+       Muat ulang
+      </button>
+      <button type="button" className={s.tombol} onClick={unduhPdf} disabled={sedangMembuatPdf}>
+       {sedangMembuatPdf ? <RefreshCw className={s.putar} aria-hidden="true" /> : <Printer aria-hidden="true" />}
+       {sedangMembuatPdf ? "Membuat PDF..." : "Unduh PDF"}
+      </button>
+     </>
+    }
+   />
+
+   {pesanError && <Pesan jenis="galat">{pesanError}</Pesan>}
+
+   <div className={s.barisFilter}>
+    <label className={s.cari}>
+     <Search aria-hidden="true" />
+     <span className="sr-only">Cari data laporan</span>
+     <input
+      type="search"
+      value={filter.kata_kunci}
+      onChange={(event) => ubahFilterHalaman("kata_kunci", event.target.value)}
+      placeholder="Cari nama, NRP, kode, lokasi, keterangan"
+     />
+    </label>
+    <label>
+     <span className="sr-only">Karyawan</span>
+     <select className={s.pilih} value={filter.id_pengguna} onChange={(event) => ubahFilterHalaman("id_pengguna", event.target.value)}>
+      <option value="SEMUA">Semua karyawan</option>
+      {daftarKaryawan.map((pengguna) => (
+       <option key={pengguna.id} value={pengguna.id}>
+        {pengguna.nrp} - {pengguna.nama}
+       </option>
+      ))}
+     </select>
+    </label>
+    <label>
+     <span className="sr-only">Jenis</span>
+     <select className={s.pilih} value={filter.jenis} onChange={(event) => ubahFilterHalaman("jenis", event.target.value)}>
+      <option value="SEMUA">Semua jenis</option>
+      <option value="PERJALANAN_DINAS">Perjalanan Dinas</option>
+      <option value="UANG_OPERASIONAL">Uang Operasional</option>
+     </select>
+    </label>
+    <label>
+     <span className="sr-only">Status</span>
+     <select className={s.pilih} value={filter.status} onChange={(event) => ubahFilterHalaman("status", event.target.value)}>
+      <option value="SEMUA">Semua status</option>
+      {(Object.keys(LABEL_STATUS) as StatusDeklarasi[]).map((status) => (
+       <option key={status} value={status}>
+        {LABEL_STATUS[status]}
+       </option>
+      ))}
+     </select>
+    </label>
+    <label>
+     <span className="sr-only">Tanggal</span>
+     <input
+      type="date"
+      className={s.pilih}
+      value={filter.tanggal}
+      onChange={(event) => ubahFilterHalaman("tanggal", event.target.value)}
+      title="Filter tanggal"
+     />
+    </label>
+    <label>
+     <span className="sr-only">Bulan</span>
+     <select className={s.pilih} value={filter.bulan} onChange={(event) => ubahFilterHalaman("bulan", event.target.value)}>
+      <option value="SEMUA">Semua bulan</option>
+      {daftarBulan.map((bulan) => (
+       <option key={bulan.nilai} value={bulan.nilai}>
+        {bulan.label}
+       </option>
+      ))}
+     </select>
+    </label>
+    <label>
+     <span className="sr-only">Tahun</span>
+     <select className={s.pilih} value={filter.tahun} onChange={(event) => ubahFilterHalaman("tahun", event.target.value)}>
+      <option value="SEMUA">Semua tahun</option>
+      {daftarTahun.map((tahun) => (
+       <option key={tahun} value={tahun}>
+        {tahun}
+       </option>
+      ))}
+     </select>
+    </label>
+    {filterAktif && (
+     <button
+      type="button"
+      className={s.tombolSekunder}
+      onClick={() => {
+       resetFilter();
+       setHalaman(1);
+      }}
+     >
+      <FilterX aria-hidden="true" />
+      Reset
+     </button>
+    )}
+   </div>
+
+   <div className={s.barisKpi}>
+    <div className={s.kartuUtama}>
+     <span className={s.kartuUtamaLabel}>Total transfer</span>
+     <strong className={s.kartuUtamaNilai}>{formatRupiah(ringkasanLaporan.totalTransfer)}</strong>
+     <span className={s.kartuUtamaKet}>
+      Terpakai {formatRupiah(ringkasanLaporan.totalPenggunaan)} ({persenTerpakai}%) · {saldoTersaring.length} transaksi saldo
+     </span>
+     <div className={s.bar}>
+      <div className={s.barIsi} style={{ width: `${Math.min(100, persenTerpakai)}%` }} />
+     </div>
+    </div>
+    <KartuKpi
+     label="Total deklarasi"
+     nilai={ringkasanLaporan.totalDeklarasi}
+     ket="Sesuai filter"
+     ikon={<ClipboardList aria-hidden="true" />}
+     nada="abu"
+     tautan="Lihat"
+     onClick={() => {
+      setBagianAktif("deklarasi");
+      setHalaman(1);
+     }}
+    />
+    <KartuKpi
+     label="Dana belum digunakan"
+     nilai={<span style={{ fontSize: 22 }}>{formatRupiah(ringkasanLaporan.totalDanaBelumDigunakan)}</span>}
+     ket={`${daftarDanaBelumDigunakan.length} saldo`}
+     ikon={<Wallet aria-hidden="true" />}
+     nada="kuning"
+     tautan="Lihat"
+     onClick={() => {
+      setBagianAktif("belum");
+      setHalaman(1);
+     }}
+    />
+    <KartuKpi
+     label="Uang pribadi"
+     nilai={<span style={{ fontSize: 22, color: "#7a1d16" }}>{formatRupiah(ringkasanLaporan.totalUangPribadi)}</span>}
+     ket={`${daftarUangPribadi.length} saldo minus`}
+     ikon={<TriangleAlert aria-hidden="true" />}
+     nada="merah"
+     tautan="Lihat"
+     onClick={() => {
+      setBagianAktif("pribadi");
+      setHalaman(1);
+     }}
+    />
+   </div>
+
+   <Panel judul="Komposisi status" sub={`${ringkasanLaporan.totalDeklarasi} deklarasi sesuai filter`}>
+    <div className="flex flex-col gap-3 px-4 pb-4 md:px-[18px]">
+     <div className="flex h-3 overflow-hidden rounded-full bg-[#d6dfea]">
+      {komposisiStatus.map((item) =>
+       item.jumlah > 0 ? (
+        <div
+         key={item.status}
+         title={`${LABEL_STATUS[item.status]}: ${item.jumlah}`}
+         style={{
+          width: `${(item.jumlah / Math.max(1, ringkasanLaporan.totalDeklarasi)) * 100}%`,
+          background: WARNA_BAR[item.status],
+         }}
+        />
+       ) : null,
+      )}
+     </div>
+     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      {komposisiStatus.map((item) => (
+       <button
+        key={item.status}
+        type="button"
+        onClick={() => ubahFilterHalaman("status", filter.status === item.status ? "SEMUA" : item.status)}
+        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+         filter.status === item.status ? "border-[#2457a8] bg-[#dbe6f5]" : "border-[#d3dce7] bg-[#edf1f6] hover:border-[#c3cfdd]"
+        }`}
+       >
+        <span className="flex items-center gap-2 text-xs font-bold text-[#2a3a52]">
+         <span className="h-2.5 w-2.5 rounded-full" style={{ background: WARNA_BAR[item.status] }} />
+         {LABEL_STATUS[item.status]}
+        </span>
+        <strong className="text-base font-black text-[#172235]">{item.jumlah}</strong>
+       </button>
+      ))}
+     </div>
+    </div>
+   </Panel>
+
+   <div className={s.tabs} role="tablist" aria-label="Bagian laporan">
+    {DAFTAR_BAGIAN.map((item) => (
+     <button
+      key={item.kunci}
+      type="button"
+      role="tab"
+      aria-selected={bagianAktif === item.kunci}
+      className={bagianAktif === item.kunci ? s.tabAktif : s.tab}
+      onClick={() => {
+       setBagianAktif(item.kunci);
+       setHalaman(1);
+      }}
+     >
+      {item.label}
+      <span className={s.tabJumlah}>{item.jumlah}</span>
+     </button>
+    ))}
+   </div>
+
+   <Panel>
+    {totalBaris === 0 ? (
+     <div className={s.kosong}>
+      <FileBarChart aria-hidden="true" />
+      {bagianAktif === "deklarasi"
+       ? "Data deklarasi tidak ditemukan."
+       : bagianAktif === "belum"
+        ? "Tidak ada dana belum digunakan."
+        : bagianAktif === "pribadi"
+         ? "Tidak ada penggunaan uang pribadi."
+         : "Data saldo tidak ditemukan."}
+     </div>
+    ) : (
+     <>
+      <div className={s.tabelBungkus}>
+       {bagianAktif === "deklarasi" ? (
+        <table className={`${s.tabel} ${s.tabelKartu}`}>
+         <thead>
+          <tr>
+           <th>Deklarasi</th>
+           <th>Karyawan</th>
+           <th>Tanggal</th>
+           <th>Lokasi</th>
+           <th>Status</th>
+           <th className={s.kananSel}>Nominal</th>
+          </tr>
+         </thead>
+         <tbody>
+          {potong(deklarasiTersaring).map((deklarasi) => (
+           <tr
+            key={deklarasi.id}
+            className={s.barisKlik}
+            onClick={() => router.push(`/hc/deklarasi/detail/${deklarasi.id}`)}
+           >
+            <td className={s.selPenuh}>
+             <div className={s.duaBaris}>
+              <strong>{deklarasi.kode_deklarasi}</strong>
+              <span className={s.kecil}>{formatJenis(deklarasi.jenis_deklarasi)}</span>
+             </div>
+            </td>
+            <td data-label="Karyawan">
+             <div className={s.duaBaris}>
+              <strong>{deklarasi.nama_pengguna}</strong>
+              <span className={s.kecil}>NRP {deklarasi.nrp}</span>
+             </div>
+            </td>
+            <td data-label="Tanggal" className={s.tidakPutus}>
+             {tanggalPendek(deklarasi.tanggal_kegiatan)}
+            </td>
+            <td data-label="Lokasi">{deklarasi.lokasi || "-"}</td>
+            <td data-label="Status">
+             <Badge nada={NADA_STATUS[deklarasi.status] || "abu"}>{LABEL_STATUS[deklarasi.status] || deklarasi.status}</Badge>
+            </td>
+            <td data-label="Nominal" className={`${s.kananSel} ${s.tidakPutus}`}>
+             <strong>{formatRupiah(deklarasi.total_nominal)}</strong>
+            </td>
+           </tr>
+          ))}
+         </tbody>
+        </table>
+       ) : (
+        <table className={`${s.tabel} ${s.tabelKartu}`}>
+         <thead>
+          <tr>
+           <th>Karyawan</th>
+           <th>Transfer</th>
+           <th>Deklarasi terhubung</th>
+           {bagianAktif === "rincian" && <th className={s.kananSel}>Nominal transfer</th>}
+           {bagianAktif === "rincian" && <th className={s.kananSel}>Penggunaan</th>}
+           {bagianAktif !== "pribadi" && <th className={s.kananSel}>Belum digunakan</th>}
+           {bagianAktif !== "belum" && <th className={s.kananSel}>Uang pribadi</th>}
+          </tr>
+         </thead>
+         <tbody>
+          {potong(daftarSaldoTampil).map((item) => (
+           <tr key={item.saldo.id}>
+            <td className={s.selPenuh}>
+             <div className={s.duaBaris}>
+              <strong>{item.nama}</strong>
+              <span className={s.kecil}>NRP {item.nrp} · Saldo #{item.saldo.id}</span>
+             </div>
+            </td>
+            <td data-label="Transfer">
+             <div className={s.duaBaris}>
+              <span className={s.tidakPutus}>{tanggalPendek(item.tanggalTransfer)}</span>
+              <span className={s.kecil}>
+               {formatJenis(item.saldo.jenis_saldo)}
+               {item.saldo.lokasi ? ` · ${item.saldo.lokasi}` : ""}
+              </span>
+             </div>
+            </td>
+            <td data-label="Deklarasi">
+             <span className={s.kecil}>
+              {item.daftarDeklarasi.length === 0
+               ? "Belum ada"
+               : item.daftarDeklarasi.map((deklarasi) => deklarasi.kode_deklarasi).join(", ")}
+             </span>
+            </td>
+            {bagianAktif === "rincian" && (
+             <td data-label="Nominal transfer" className={`${s.kananSel} ${s.tidakPutus}`}>
+              <strong>{formatRupiah(item.totalTransfer)}</strong>
+             </td>
+            )}
+            {bagianAktif === "rincian" && (
+             <td data-label="Penggunaan" className={`${s.kananSel} ${s.tidakPutus}`}>
+              {formatRupiah(item.totalPenggunaan)}
+             </td>
+            )}
+            {bagianAktif !== "pribadi" && (
+             <td data-label="Belum digunakan" className={`${s.kananSel} ${s.tidakPutus}`}>
+              <span style={{ color: item.danaBelumDigunakan > 0 ? "#6e4a00" : undefined, fontWeight: 800 }}>
+               {formatRupiah(item.danaBelumDigunakan)}
+              </span>
+             </td>
+            )}
+            {bagianAktif !== "belum" && (
+             <td data-label="Uang pribadi" className={`${s.kananSel} ${s.tidakPutus}`}>
+              <span style={{ color: item.uangPribadi > 0 ? "#7a1d16" : undefined, fontWeight: 800 }}>
+               {formatRupiah(item.uangPribadi)}
+              </span>
+             </td>
+            )}
+           </tr>
+          ))}
+         </tbody>
+        </table>
+       )}
+      </div>
+      <Paginasi
+       halaman={halamanAktif}
+       total={totalBaris}
+       perHalaman={perHalaman}
+       satuan={bagianAktif === "deklarasi" ? "deklarasi" : "saldo"}
+       onHalaman={setHalaman}
+       onPerHalaman={setPerHalaman}
+      />
+     </>
+    )}
+   </Panel>
+  </div>
+ );
+}
+
+/* <--- end ---> */

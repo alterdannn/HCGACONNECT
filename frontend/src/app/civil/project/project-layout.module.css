@@ -1,0 +1,815 @@
+.shell {
+  --sidebar-width: 250px;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: block;
+  color: #10244a;
+  background: #f3f7fc;
+  overflow-x: hidden;
+  /* clip (bukan hidden) supaya elemen position: sticky di dalamnya (header,
+     tab project, toolbar & bar zoom approval) tetap menempel saat scroll. */
+  overflow-x: clip;
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  color: #6f819d;
+  font-size: 14px;
+}
+
+/* ================= SIDEBAR ================= */
+
+.sidebar {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-right: 1px solid #f0dcc4;
+  box-shadow: 8px 0 30px rgba(102, 64, 8, 0.05);
+  box-sizing: border-box;
+  transition: transform 0.2s ease;
+}
+
+.sidebarHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 76px;
+  padding: 0 18px;
+  border-bottom: 1px solid #f4ead9;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: #10244a;
+  text-decoration: none;
+}
+
+.brandLogo {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  background: #ef7100;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(239, 113, 0, 0.25);
+}
+
+.brandText {
+  font-size: 19px;
+  font-weight: 850;
+}
+
+.mobileClose {
+  display: none;
+}
+
+.navigation {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 12px;
+  overflow-y: auto;
+}
+
+.backLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-bottom: 8px;
+  padding: 0 13px;
+  color: #7185a0;
+  text-decoration: none;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.backLink:hover {
+  color: #ef7100;
+  background: #fff7ef;
+}
+
+.navLabel {
+  margin: 18px 13px 8px;
+  color: #b79461;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.navLabel:first-of-type {
+  margin-top: 4px;
+}
+
+.navItem,
+.navItemDisabled {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  min-height: 42px;
+  margin-bottom: 3px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 650;
+  box-sizing: border-box;
+}
+
+.navItem {
+  color: #526984;
+  text-decoration: none;
+}
+
+.navItem:hover {
+  color: #ef7100;
+  background: #fff7ef;
+}
+
+.navItemActive {
+  color: #ef7100;
+  background: #fff2df;
+}
+
+.navItemDisabled {
+  color: #b7c1cf;
+  cursor: default;
+}
+
+.navItemDisabled span:first-of-type {
+  flex: 1;
+}
+
+.lockIcon {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.menuGroup {
+  margin-bottom: 3px;
+}
+
+.groupButton {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 13px;
+  color: #526984;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
+.groupButton:hover,
+.groupButtonActive {
+  color: #ef7100;
+  background: #fff7ef;
+}
+
+.groupButton > span {
+  flex: 1;
+}
+
+.navBadge {
+  flex: none !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0 5px;
+  color: #ffffff;
+  background: #ef2b2b;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.groupChevron,
+.groupChevronOpen {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.groupChevronOpen {
+  transform: rotate(180deg);
+}
+
+.submenu {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 7px 21px;
+  padding-left: 15px;
+}
+
+.submenu::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 1px;
+  background: #f0dcc4;
+}
+
+.submenuItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 0 11px;
+  color: #7185a0;
+  text-decoration: none;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.submenuItem:hover {
+  color: #ef7100;
+  background: #fff7ef;
+}
+
+.submenuItemActive {
+  color: #ef7100;
+  background: #fff2df;
+  font-weight: 750;
+}
+
+.submenuItemActive::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: -16px;
+  width: 3px;
+  background: #ef7100;
+  border-radius: 999px;
+}
+
+/* ================= CONTENT ================= */
+
+.contentArea {
+  width: calc(100% - var(--sidebar-width));
+  min-width: 0;
+  margin-left: var(--sidebar-width);
+  box-sizing: border-box;
+}
+
+.topHeader {
+  position: sticky;
+  z-index: 100;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 76px;
+  padding: 0 26px;
+  background: rgba(255, 255, 255, 0.97);
+  border-bottom: 1px solid #eee0cc;
+  backdrop-filter: blur(10px);
+  box-sizing: border-box;
+}
+
+.topHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topHeaderLeft > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.topHeaderLeft span {
+  color: #8392a8;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.topHeaderLeft strong {
+  color: #15335c;
+  font-size: 17px;
+}
+
+.mobileMenuButton {
+  display: none;
+}
+
+.topHeaderRight {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.notificationButton {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: #536986;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.notificationButton span {
+  position: absolute;
+  top: -8px;
+  right: -9px;
+  min-width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+  color: white;
+  background: #ef2b2b;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.statusBadgeGroup {
+  flex: none !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.statusPending { background: #d89a00; }
+.statusApproved { background: #07984c; }
+.statusRejected { background: #e32635; }
+
+.profileWrapper { position: relative; }
+.profileArrow { color: #607895; transition: transform .16s ease; }
+.profileArrowOpen { color: #607895; transform: rotate(180deg); }
+.profileDropdown { position: absolute; top: calc(100% + 10px); right: 0; z-index: 300; display: grid; min-width: 290px; padding: 14px 18px; border: 1px solid #d8e4f2; border-radius: 18px; background: #fff; box-shadow: 0 18px 38px rgba(15,35,70,.16); }
+.profileDropdownHeader { display: flex; align-items: center; gap: 12px; padding: 8px 2px 12px; color: #0868f6; }
+.profileMenuAvatar { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #edf4ff; }
+.profileDropdownHeader span:last-child, .profileDropdown a span, .profileDropdown button span { display: grid; gap: 3px; }
+.profileDropdown strong { color: #18355e; font-size: 13px; }
+.profileDropdown small { color: #8190a5; font-size: 10px; }
+.profileDivider { height: 1px; margin: 4px 0; background: #e2eaf3; }
+.profileDropdown a, .profileDropdown button { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border: 0; background: none; color: #0868f6; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.profileDropdown .logoutDropdown { color: #e32635; }
+
+.profileAvatar {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: #ef7100;
+  background: #fff2df;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.profile > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile strong {
+  color: #18355e;
+  font-size: 12px;
+}
+
+.profile div span {
+  color: #8190a5;
+  font-size: 10px;
+}
+
+.pageContent {
+  width: 100%;
+  min-width: 0;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.contextNav {
+  position: sticky;
+  z-index: 90;
+  top: 76px;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 24px;
+  overflow-x: auto;
+  background: rgba(255, 255, 255, 0.97);
+  border-bottom: 1px solid #dce6f2;
+  box-shadow: 0 6px 18px rgba(31, 65, 105, 0.05);
+  scrollbar-width: thin;
+  box-sizing: border-box;
+}
+
+.contextNavItem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  flex: 0 0 auto;
+  padding: 0 14px;
+  color: #627894;
+  background: #f6f9fc;
+  border: 1px solid #dce6f2;
+  border-radius: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.contextNavItem:hover,
+.contextNavItemActive {
+  color: #e66f0b;
+  background: #fff3e7;
+  border-color: #efb77e;
+}
+
+/* ================= MOBILE ================= */
+
+.mobileOverlay {
+  display: none;
+}
+
+/* Laptop dan tablet landscape tetap memakai navigasi desktop, tetapi dengan
+   kepadatan yang sesuai viewport agar pengguna tidak perlu zoom-out browser. */
+@media (min-width: 901px) and (max-width: 1440px) {
+  .shell { --sidebar-width: 220px; }
+  .sidebarHeader { min-height: 68px; padding: 0 14px; }
+  .brandLogo { width: 38px; height: 38px; }
+  .brandText { font-size: 17px; }
+  .navigation { padding: 11px 9px; }
+  .navItem, .navItemDisabled, .groupButton { min-height: 38px; padding: 0 10px; font-size: 12px; }
+  .submenuItem { min-height: 32px; font-size: 10.5px; }
+  .topHeader { min-height: 68px; padding: 0 18px; }
+  .contextNav { top: 68px; padding: 9px 16px; }
+  .pageContent { padding: 16px; }
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    width: min(88vw, 300px);
+    transform: translateX(-105%);
+  }
+
+  .sidebarOpen {
+    transform: translateX(0);
+  }
+
+  .mobileClose {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    color: #62758f;
+    background: #f3f6fa;
+    border: 0;
+    border-radius: 10px;
+  }
+
+  .contentArea {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .topHeader {
+    padding: 0 16px;
+  }
+
+  .mobileMenuButton {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    color: #17385f;
+    background: #f1f5fa;
+    border: 1px solid #dce6f0;
+    border-radius: 10px;
+  }
+
+  .mobileOverlay {
+    position: fixed;
+    z-index: 190;
+    inset: 0;
+    display: block;
+    background: rgba(10, 29, 52, 0.48);
+    border: 0;
+  }
+
+  .pageContent {
+    padding: 16px;
+  }
+
+  .contextNav {
+    position: relative;
+    top: auto;
+    padding: 9px 12px;
+  }
+
+  .contextNavItem {
+    min-height: 38px;
+    padding: 0 12px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 520px) {
+  .profile > div {
+    display: none;
+  }
+
+  .topHeaderLeft strong {
+    font-size: 15px;
+  }
+  .profileDropdown { position: fixed; top: 68px; right: 10px; left: 10px; min-width: 0; }
+}
+
+@media (max-width: 640px) {
+  .topHeader { min-height: 64px; padding: 0 12px; }
+  .topHeaderRight { gap: 10px; }
+  .pageContent { padding: 12px; }
+  .pageContent :global(.card), .pageContent :global(.panel), .pageContent :global(.formCard) { max-width: 100%; }
+  .pageContent :global(table) { min-width: 620px; }
+}
+
+/* Ruang buat bottom nav mobile (lihat MobileBottomNav) */
+@media (max-width: 900px) {
+  .pageContent {
+    padding-bottom: 142px;
+  }
+}
+/* Keep the mobile navigation trigger reachable while long pages scroll. */
+@media (max-width: 900px) {
+  .contentArea {
+    padding-top: 70px;
+  }
+
+  .topHeader {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 180;
+    width: 100%;
+    min-height: 70px;
+  }
+}
+
+/* ================= SIDEBAR CIUT (desktop) =================
+   Sidebar jadi ikon saja; nama menu muncul sebagai tooltip (title). */
+
+.collapseButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 10px 12px 14px;
+  color: #526984;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f7f9fc;
+  border: 1px solid #e3e9f2;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.collapseButton:hover {
+  color: #ef7100;
+  background: #fff7ef;
+  border-color: #f4d3ad;
+}
+
+@media (min-width: 901px) {
+  .shell.shellCiut {
+    --sidebar-width: 76px;
+  }
+
+  .shellCiut .sidebar,
+  .shellCiut .contentArea {
+    transition: width 0.2s ease, margin-left 0.2s ease;
+  }
+
+  .shellCiut .sidebarHeader {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .shellCiut .brandText,
+  .shellCiut .navLabel,
+  .shellCiut .backLink span,
+  .shellCiut .navItem > span,
+  .shellCiut .navItemDisabled > span,
+  .shellCiut .lockIcon,
+  .shellCiut .groupButton > span:not(.navBadge):not(.statusBadgeGroup),
+  .shellCiut .collapseButton span {
+    display: none;
+  }
+
+  .shellCiut .navigation {
+    padding: 12px 10px;
+  }
+
+  .shellCiut .navLabel + * {
+    margin-top: 14px;
+  }
+
+  .shellCiut .backLink,
+  .shellCiut .navItem,
+  .shellCiut .navItemDisabled,
+  .shellCiut .groupButton {
+    position: relative;
+    justify-content: center;
+    padding: 0;
+  }
+
+  /* Badge jumlah pending tetap terlihat sebagai titik angka di pojok ikon. */
+  .shellCiut .groupButton > .navBadge,
+  .shellCiut .groupButton > .statusBadgeGroup {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    margin: 0;
+    transform: scale(0.85);
+    transform-origin: top right;
+  }
+
+  .shellCiut .statusBadgeGroup {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .shellCiut .collapseButton {
+    margin: 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  .collapseButton {
+    display: none;
+  }
+}
+
+/* ==================================================
+   TEMA NAVY e-ProM (anti silau)
+   Sidebar & header navy gelap, latar abu-biru lembut, kartu & tabel
+   biru-abu muda (bukan putih terang), aksen oranye tetap.
+   ================================================== */
+
+.shell {
+  color: #15263d;
+  background: #d3dde9;
+}
+
+.sidebar {
+  background: #182b43;
+  border-right-color: #0f1e31;
+  box-shadow: none;
+}
+
+.sidebarHeader { border-bottom-color: rgb(255 255 255 / 8%); }
+.brand,
+.brandText { color: #ffffff; }
+.backLink { color: #a9b8cc; }
+.backLink:hover { color: #ffffff; background: rgb(255 255 255 / 8%); }
+.navLabel { color: #7f93ad; }
+
+.navItem,
+.groupButton { color: #c9d5e3; }
+
+.navItem:hover,
+.groupButton:hover { color: #ffffff; background: rgb(255 255 255 / 8%); }
+
+.navItemActive,
+.groupButtonActive {
+  color: #ffffff;
+  background: #2b4466;
+  box-shadow: inset 3px 0 0 #ef7100;
+}
+
+.navItemActive svg,
+.groupButtonActive svg { color: #ff8a1f; }
+
+.navItemDisabled { color: #5f7491; }
+.submenu::before { background: rgb(255 255 255 / 12%); }
+.submenuItem { color: #a9b8cc; }
+.submenuItem:hover { color: #ffffff; background: rgb(255 255 255 / 8%); }
+.submenuItemActive { color: #ffffff; background: #2b4466; }
+
+.collapseButton {
+  color: #c9d5e3;
+  background: rgb(255 255 255 / 6%);
+  border-color: rgb(255 255 255 / 12%);
+}
+
+.collapseButton:hover {
+  color: #ffffff;
+  background: rgb(255 255 255 / 12%);
+  border-color: rgb(255 255 255 / 20%);
+}
+
+.mobileClose { color: #c9d5e3; background: rgb(255 255 255 / 8%); }
+
+.topHeader {
+  background: #182b43;
+  border-bottom-color: #0f1e31;
+  backdrop-filter: none;
+}
+
+.topHeaderLeft span { color: #9fb0c6; }
+.topHeaderLeft strong { color: #ffffff; }
+.profile strong { color: #ffffff; }
+.profile div span { color: #9fb0c6; }
+.profileArrow,
+.profileArrowOpen { color: #9fb0c6; }
+
+.mobileMenuButton {
+  color: #ffffff;
+  background: rgb(255 255 255 / 10%);
+  border-color: rgb(255 255 255 / 18%);
+}
+
+.profileDropdown { background: #eef3f8; border-color: #c3d1e0; }
+
+.contextNav {
+  background: #c9d5e3;
+  border-bottom-color: #b6c5d6;
+  box-shadow: none;
+}
+
+.contextNavItem {
+  color: #34506f;
+  background: #e2e9f2;
+  border-color: #b9c8d9;
+}
+
+.contextNavItem:hover,
+.contextNavItemActive {
+  color: #c25500;
+  background: #f6dfc6;
+  border-color: #eba868;
+}
+
+/* Tabel di semua halaman e-ProM: kepala biru-abu, baris lembut, tanpa putih terang. */
+.pageContent :global(table) th {
+  color: #15263d;
+  background: #d4dfeb;
+}
+
+.pageContent :global(table) td { border-color: #c3d1e0; }
+.pageContent :global(table) tbody tr:nth-child(even) td { background: rgb(255 255 255 / 22%); }

@@ -1,0 +1,4023 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  FA
+  SECTION_HEAD
+  GRUP_LEADER
+  // Group Leader khusus domain agar akses dapat dibatasi per card.
+  GRUP_LEADER_IR
+  GRUP_LEADER_COMBEN
+  GRUP_LEADER_GA
+  GRUP_LEADER_RND
+  KARYAWAN
+  VENDOR
+  TAMU
+  // Peran khusus alur MCU Periodik (Bagian 2 alur-workflow-mcu-periodik-v3.md).
+  // Satu akun = satu role, tidak ada peran ganda.
+  ADMIN_DEPT
+  HC
+  DOKTER
+  SHE
+  KLINIK
+  // Admin Compensation & Benefit.
+  ADMIN_COMBEN
+  // Project Manager - penyetuju tahap 2 Surat Tugas Dinas (setelah SH).
+  PJO
+  // Peran khusus modul e-ProM (Civil Project). Akses penuh di dalam
+  // modul e-ProM saja, bukan bypass admin portal secara umum.
+  // Referensi: alur-workflow-tender-kontrak-project-area.md
+  OWNER
+  // Peran khusus modul Transport ▸ Travel: checkin/checkout perjalanan
+  // shuttle karyawan, tidak terikat ke tabel Karyawan (profil dikelola GA).
+  DRIVER
+  // Tim Elektrik GA MEP — satu-satunya (selain Admin) yang boleh ceklis
+  // checklist bulanan KIP (Kartu Inspeksi Peralatan).
+  ELEKTRIK
+  // Staff Gudang — ambil barang keluar lewat alur self-order (menu +
+  // keranjang), bukan form input biasa. Section Head/Admin boleh pakai
+  // alur yang sama sebagai cara cepat, lihat GudangAksesService.
+  GUDANG
+  // Koordinator Lapangan — ikut boleh kelola (approve/hold/reject) Aduan
+  // Layanan bersama Admin/Section Head/Elektrik.
+  KORLAP
+  // Petugas kebersihan kamar Mess.
+  HOUSE_MAN
+  // Helper GA — hanya Peminjaman Alat (pinjam/kembalikan alat atas nama
+  // sendiri) dan Daily Activity GA.
+  HELPER_GA
+}
+
+enum MessOccupantShift {
+  PAGI
+  MALAM
+  CUTI
+}
+
+enum MessCleaningStatus {
+  DIBERSIHKAN
+  TIDAK_DIBERSIHKAN
+}
+
+enum P5mStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum P5mSleep24 {
+  LESS_THAN_4
+  BETWEEN_4_6
+  MORE_THAN_6
+}
+
+enum P5mHealth {
+  HEALTHY
+  SICK
+}
+
+enum StatusKwitansiObat {
+  DISETUJUI
+  DITRANSFER
+  DITOLAK
+}
+
+model KwitansiObatNotifikasi {
+  id            Int                @id @default(autoincrement())
+  karyawanId    Int
+  status        StatusKwitansiObat
+  nominal       Decimal?           @db.Decimal(15, 2)
+  alasan        String?            @db.Text
+  tanggalStatus DateTime           @default(now())
+  dibuatOlehId  Int
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([karyawanId, createdAt])
+  @@index([status, createdAt])
+}
+
+model User {
+  id                 Int       @id @default(autoincrement())
+  name               String
+  username           String?   @unique
+  nrp                String?   @unique
+  email              String?   @unique
+  phoneNumber        String?   @unique @map("phone_number")
+  passwordHash       String    @map("password_hash")
+  role               UserRole  @default(KARYAWAN)
+  isActive           Boolean   @default(true) @map("is_active")
+  /**
+   * Token yang diterbitkan SEBELUM waktu ini dianggap tidak berlaku lagi — buat "cabut sesi" tanpa nunggu token expired sendiri (8 jam).
+   */
+  tokenValidAfter    DateTime? @map("token_valid_after")
+  accessKeys         String[]  @default([]) @map("access_keys")
+  signatureImage     String?   @map("signature_image")
+  twoFactorSecret    String?   @map("two_factor_secret")
+  isTwoFactorEnabled Boolean   @default(false) @map("is_two_factor_enabled")
+  vendorId           Int?      @map("vendor_id")
+  driverId           Int?      @map("driver_id")
+  ticketCode         String?   @map("kode_tiket")
+  vendor             Vendor?   @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  driver             Driver?   @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  departemen         String?
+  jabatan            String?
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  workOrders           WorkOrder[]
+  handovers            Handover[]
+  messCleaningSessions MessCleaningSession[] @relation("MessCleaningHouseMan")
+
+  pengaduanLayanan         PengaduanLayanan[] @relation("PengaduanPengirim")
+  pengaduanLayananDiproses PengaduanLayanan[] @relation("PengaduanDiproses")
+
+  dailyActivities   DailyActivity[]         @relation("DailyActivityCreator")
+  dailyProgresses   DailyActivityProgress[] @relation("DailyProgressCreator")
+  dailyApprovals    DailyActivityApproval[] @relation("DailyApprovalActor")
+  preActivityChecks PreActivityCheck[]      @relation("PreActivityCheckCreator")
+  postActivities    PostActivity[]          @relation("PostActivityCreator")
+
+  p5mMeetings           P5mMeeting[]          @relation("P5mMeetingCreator")
+  p5mAttendances        P5mAttendance[]       @relation("P5mAttendanceUser")
+  p5mReviews            P5mAttendance[]       @relation("P5mAttendanceReviewer")
+  preActivities         PreActivity[]         @relation("PreActivityCreator")
+  safetyMeetings        SafetyMeeting[]
+  transportRecords      TransportRecord[]     @relation("TransportRecordCreator")
+  packMealOrders        PackMealOrder[]       @relation("PackMealOrderCreator")
+  miningPackMealEntries MiningPackMealEntry[] @relation("MiningPackMealEntryCreator")
+
+  profilKaryawan       Karyawan?
+  departemenDikelola   Departemen[]          @relation("AdminDepartemen")
+  klinikDikelola       Klinik[]              @relation("AkunKlinik")
+  jadwalMcuDibuat      JadwalMcu[]           @relation("PembuatJadwalMcu")
+  jadwalMcuDiubah      JadwalMcu[]           @relation("PengubahJadwalMcu")
+  suratPengantarMcu    SuratPengantar[]      @relation("PenerbitSuratPengantar")
+  hasilMcuDiupload     HasilMcu[]            @relation("PengunggahHasilMcu")
+  rekomendasiMcu       RekomendasiMcu[]      @relation("DokterRekomendasi")
+  batasFollowUp        FollowUp[]            @relation("PenetapBatasFollowUp")
+  hasilFollowUp        HasilFollowUp[]       @relation("PengunggahHasilFollowUp")
+  induksiUlangPic      InduksiUlang[]        @relation("PicSheInduksi")
+  notifikasiMcu        LogNotifikasiMcu[]    @relation("PenerimaNotifikasiMcu")
+  webPushSubscriptions WebPushSubscription[]
+
+  tiketHelpdeskDibuat   TiketHelpdesk[] @relation("PembuatTiketHelpdesk")
+  tiketHelpdeskDiproses TiketHelpdesk[] @relation("PicTiketHelpdesk")
+
+  suratTugasDibuat       SuratTugasDinas[]    @relation("PembuatSuratTugas")
+  suratTugasDisetujuiSh  SuratTugasDinas[]    @relation("PenyetujuShSuratTugas")
+  suratTugasDisetujuiPjo SuratTugasDinas[]    @relation("PenyetujuPjoSuratTugas")
+  suratTugasDitolak      SuratTugasDinas[]    @relation("PenolakSuratTugas")
+  advanceStdDikonfirmasi SuratTugasKaryawan[] @relation("KonfirmasiAdvanceStdKaryawan")
+
+  tiketBillingDibuat   TiketBilling[] @relation("PembuatTiketBilling")
+  tiketBillingDihitung TiketBilling[] @relation("PenghitungTiketBilling")
+
+  workOrderDisetujuiGl  WorkOrder[] @relation("PenyetujuGlWorkOrder")
+  workOrderDisetujuiSh  WorkOrder[] @relation("PenyetujuShWorkOrder")
+  workOrderDisetujuiPjo WorkOrder[] @relation("PenyetujuPjoWorkOrder")
+
+  suratBalasanMagangDibuat   SuratBalasanMagang[]   @relation("PembuatSuratBalasanMagang")
+  suratPenolakanMagangDibuat SuratPenolakanMagang[] @relation("PembuatSuratPenolakanMagang")
+
+  epromFileUploads          FileUpload[]               @relation("EpromFileUploader")
+  engineerDocumentApprovals EngineerDocumentApproval[] @relation("EngineerApprovalActor")
+  epromSafetyMeetingFiles   EpromSafetyMeetingFile[]   @relation("EpromSafetyMeetingUploader")
+
+  transportTiketDikirim    TransportTiket[]
+  travelJadwalDibuat       TravelJadwal[]
+  housekeepingIndoorDibuat HousekeepingIndoor[]
+
+  kipDibuat    Kip[]
+  kipDiperiksa KipChecklistBulan[]
+  kwhDicatat   KwhPencatatan[]
+
+  deviasiStokDiubah  DeviasiStok[]
+  tenderPesanDikirim TenderPesan[]
+  evaluasiTender     EvaluasiVendorPenilai[] @relation("EvaluasiVendorPenilaiUser")
+
+  dokumenIrDiupload        DokumenIr[]            @relation("DokumenIrUploader")
+  aspirasiPertanyaanDibuat AspirasiPertanyaan[]   @relation("AspirasiPertanyaanCreator")
+  aspirasiJawabanDiberikan AspirasiJawaban[]      @relation("AspirasiJawabanUser")
+  irCourseVideoDiupload    IrCourseVideo[]        @relation("IrCourseUploader")
+  irCourseTontonan         IrCourseTontonan[]     @relation("IrCourseTontonanUser")
+  irCourseQuizJawaban      IrCourseQuizJawaban[]  @relation("IrCourseQuizJawabanUser")
+  postinganDiupload        Postingan[]            @relation("PostinganUploader")
+  driveFileDiupload        DriveFile[]            @relation("DriveFileUploader")
+  albumDokumentasiDibuat   AlbumDokumentasi[]     @relation("AlbumDokumentasiCreator")
+  laporanTps3rDibuat       LaporanTps3r[]         @relation("LaporanTps3rCreator")
+  sampahTerkelolaDibuat    SampahTerkelolaTps3r[] @relation("SampahTerkelolaTps3rCreator")
+  fotoPenyerahanDibuat     FotoPenyerahanTps3r[]  @relation("FotoPenyerahanTps3rCreator")
+
+  @@map("users")
+}
+
+model MessRoom {
+  id        Int                   @id @default(autoincrement())
+  building  String                @default("1")
+  number    String                @map("room_number")
+  createdAt DateTime              @default(now()) @map("created_at")
+  updatedAt DateTime              @updatedAt @map("updated_at")
+  occupants MessOccupant[]
+  cleanings MessCleaningSession[]
+
+  @@unique([building, number])
+  @@map("mess_rooms")
+}
+
+model MessOccupant {
+  id        Int               @id @default(autoincrement())
+  roomId    Int               @map("room_id")
+  nrp       String
+  name      String
+  shift     MessOccupantShift @default(PAGI)
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+  room      MessRoom          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, nrp])
+  @@index([roomId])
+  @@map("mess_occupants")
+}
+
+model MessCleaningSession {
+  id          Int                @id @default(autoincrement())
+  roomId      Int                @map("room_id")
+  houseManId  Int                @map("house_man_id")
+  startedAt   DateTime           @default(now()) @map("started_at")
+  finishedAt  DateTime?          @map("finished_at")
+  durationSec Int?               @map("duration_sec")
+  /// DIBERSIHKAN = dikerjakan dengan timer; TIDAK_DIBERSIHKAN = dilewati houseman dan wajib ada alasan.
+  status      MessCleaningStatus @default(DIBERSIHKAN)
+  alasan      String?
+  room        MessRoom           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  houseMan    User               @relation("MessCleaningHouseMan", fields: [houseManId], references: [id], onDelete: Restrict)
+
+  @@index([roomId, startedAt])
+  @@index([houseManId, startedAt])
+  @@map("mess_cleaning_sessions")
+}
+
+model WebPushSubscription {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("web_push_subscriptions")
+}
+
+// ==================================================
+// KATEGORI BARANG
+// ==================================================
+
+enum InventoryScope {
+  GENERAL
+  MESS
+  ELECTRIC
+}
+
+/// Lokasi fisik barang Inventory Electric (GA MEP): Gudang GA atau Gudang Elektrik.
+enum LokasiGudang {
+  GUDANG_GA
+  GUDANG_ELEKTRIK
+}
+
+enum ItemCategory {
+  ATK
+  HOUSEKEEPING
+  BAJU
+  ELEKTRONIK
+  FURNITURE
+  BANGUNAN
+}
+
+// ==================================================
+// SATUAN BARANG
+// ==================================================
+
+enum ItemUnit {
+  BATANG
+  BOTOL
+  BUAH
+  CM
+  DERIJEN
+  DUS
+  KARUNG
+  KG
+  KOLI
+  KOTAK
+  LEMBAR
+  LITER
+  LUSI
+  M2
+  M3
+  METER
+  MM
+  PAC
+  PC
+  RET
+  RIM
+  ROLL
+  SAK
+  SET
+  TABUNG
+  TUBE
+  UNIT
+}
+
+// ==================================================
+// MASTER BARANG
+// ==================================================
+
+model Item {
+  id             Int            @id @default(autoincrement())
+  code           String
+  name           String
+  inventoryScope InventoryScope @default(GENERAL) @map("inventory_scope")
+  /// Hanya dipakai scope ELECTRIC; scope lain null.
+  lokasiGudang   LokasiGudang?  @map("lokasi_gudang")
+  category       ItemCategory
+  unit           ItemUnit       @default(PC)
+  isActive       Boolean        @default(true) @map("is_active")
+  photoPath      String?        @map("photo_path")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  stock       InventoryStock?
+  stockIns    StockIn[]
+  stockOuts   StockOut[]
+  deviasiStok DeviasiStok[]
+  opnameItems StockOpnameItem[]
+
+  @@unique([inventoryScope, code])
+  @@index([inventoryScope])
+  @@index([inventoryScope, category])
+  @@index([category])
+  @@index([name])
+  @@map("items")
+}
+
+// ==================================================
+// STOK BARANG
+// Satu master barang hanya memiliki satu baris stok
+// ==================================================
+
+// ==================================================
+// DEVIASI STOK
+// Catatan otomatis tiap kali stok diedit langsung (bukan lewat barang
+// masuk/keluar) dan angkanya berubah — supaya ketahuan kalau ada stok
+// yang "hilang" (jenis KURANG) atau ada stok yang tidak tercatat lewat
+// barang masuk (jenis LEBIH).
+// ==================================================
+
+enum JenisDeviasiStok {
+  KURANG
+  LEBIH
+}
+
+model DeviasiStok {
+  id         Int              @id @default(autoincrement())
+  itemId     Int              @map("item_id")
+  stokLama   Int              @map("stok_lama")
+  stokBaru   Int              @map("stok_baru")
+  selisih    Int
+  jenis      JenisDeviasiStok
+  diubahOleh Int              @map("diubah_oleh")
+  createdAt  DateTime         @default(now()) @map("created_at")
+
+  item     Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  pengubah User @relation(fields: [diubahOleh], references: [id], onDelete: Restrict)
+
+  @@index([itemId])
+  @@index([createdAt])
+  @@map("deviasi_stok")
+}
+
+// ==================================================
+// STOCK OPNAME (CEK FISIK BARANG)
+// Admin membuat sesi, mengisi jumlah fisik + kondisi tiap barang, lalu
+// menyelesaikan: stok disesuaikan otomatis & selisih dicatat di Deviasi Stok.
+// Tidak ada tahap persetujuan (sudah dicek admin).
+// ==================================================
+
+enum StatusStockOpname {
+  BERJALAN
+  SELESAI
+}
+
+enum KondisiBarangOpname {
+  BAIK
+  RUSAK
+  KADALUARSA
+}
+
+model StockOpname {
+  id              Int               @id @default(autoincrement())
+  nomor           String            @unique
+  inventoryScope  InventoryScope    @map("inventory_scope")
+  /// Khusus Electric: null = semua lokasi.
+  lokasiGudang    LokasiGudang?     @map("lokasi_gudang")
+  status          StatusStockOpname @default(BERJALAN)
+  catatan         String?           @db.Text
+  dibuatOlehId    Int               @map("dibuat_oleh_id")
+  dibuatOlehNama  String            @map("dibuat_oleh_nama")
+  selesaiOlehId   Int?              @map("selesai_oleh_id")
+  selesaiOlehNama String?           @map("selesai_oleh_nama")
+  selesaiAt       DateTime?         @map("selesai_at")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  items StockOpnameItem[]
+
+  @@index([inventoryScope, status])
+  @@index([createdAt])
+  @@map("stock_opname")
+}
+
+model StockOpnameItem {
+  id            Int                  @id @default(autoincrement())
+  opnameId      Int                  @map("opname_id")
+  itemId        Int                  @map("item_id")
+  /// Stok sistem saat sesi dibuat (snapshot).
+  stokSistem    Int                  @map("stok_sistem")
+  stokFisik     Int?                 @map("stok_fisik")
+  kondisi       KondisiBarangOpname?
+  catatan       String?
+  dicekOlehNama String?              @map("dicek_oleh_nama")
+  dicekAt       DateTime?            @map("dicek_at")
+
+  opname StockOpname @relation(fields: [opnameId], references: [id], onDelete: Cascade)
+  item   Item        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([opnameId, itemId])
+  @@index([itemId])
+  @@map("stock_opname_items")
+}
+
+model InventoryStock {
+  id        Int      @id @default(autoincrement())
+  itemId    Int      @unique @map("item_id")
+  quantity  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@map("inventory_stocks")
+}
+
+// ==================================================
+// BARANG MASUK
+// ==================================================
+
+model StockIn {
+  id        Int          @id @default(autoincrement())
+  date      DateTime     @db.Date
+  itemId    Int          @map("item_id")
+  category  ItemCategory
+  quantity  Int
+  unit      ItemUnit
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([date])
+  @@index([itemId])
+  @@map("stock_ins")
+}
+
+// ==================================================
+// BARANG KELUAR
+// ==================================================
+
+model StockOut {
+  id          Int          @id @default(autoincrement())
+  date        DateTime     @db.Date
+  itemId      Int          @map("item_id")
+  category    ItemCategory
+  quantity    Int
+  unit        ItemUnit
+  taker       String
+  department  String?
+  description String?      @db.Text
+  photoPath   String?      @map("photo_path")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([date])
+  @@index([itemId])
+  @@index([department])
+  @@map("stock_outs")
+}
+
+// ==================================================
+// PEMINJAMAN ALAT BERSAMA GA & ELECTRIC
+// ==================================================
+
+enum ToolOwner {
+  GA
+  ELECTRIC
+}
+
+enum ToolAssetStatus {
+  AVAILABLE
+  BORROWED
+  DAMAGED
+  LOST
+}
+
+enum ToolReturnCondition {
+  GOOD
+  DAMAGED
+  LOST
+}
+
+model ToolBorrowEmployee {
+  id        Int      @id @default(autoincrement())
+  nrp       String   @unique
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  borrowings ToolLoan[] @relation("ToolLoanBorrower")
+  returns    ToolLoan[] @relation("ToolLoanReturner")
+
+  @@index([name])
+  @@map("tool_borrow_employees")
+}
+
+model ToolAsset {
+  id             Int             @id @default(autoincrement())
+  owner          ToolOwner
+  code           String
+  name           String
+  status         ToolAssetStatus @default(AVAILABLE)
+  inspectionType String?         @map("inspection_type")
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  loans ToolLoan[]
+
+  @@unique([owner, code])
+  @@index([owner, status])
+  @@index([name])
+  @@map("tool_assets")
+}
+
+model ToolLoan {
+  id                Int                  @id @default(autoincrement())
+  toolId            Int                  @map("tool_id")
+  borrowerId        Int                  @map("borrower_id")
+  borrowedAt        DateTime             @default(now()) @map("borrowed_at")
+  returnedAt        DateTime?            @map("returned_at")
+  returnerId        Int?                 @map("returner_id")
+  returnCondition   ToolReturnCondition? @map("return_condition")
+  returnNote        String?              @map("return_note") @db.Text
+  borrowedByUserId  Int                  @map("borrowed_by_user_id")
+  returnedByUserId  Int?                 @map("returned_by_user_id")
+  borrowMethod      String?              @map("borrow_method")
+  returnMethod      String?              @map("return_method")
+  borrowInspection  Json?                @map("borrow_inspection")
+  /// Terakhir kali keterlambatan (>24 jam) dikirim ke grup WA; diulang tiap 24 jam.
+  overdueNotifiedAt DateTime?            @map("overdue_notified_at")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  tool     ToolAsset           @relation(fields: [toolId], references: [id], onDelete: Restrict)
+  borrower ToolBorrowEmployee  @relation("ToolLoanBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  returner ToolBorrowEmployee? @relation("ToolLoanReturner", fields: [returnerId], references: [id], onDelete: Restrict)
+
+  @@index([toolId, returnedAt])
+  @@index([borrowerId, borrowedAt])
+  @@index([borrowedAt])
+  @@map("tool_loans")
+}
+
+enum WorkOrderStatus {
+  OPEN
+  ON_PROGRESS
+  CLOSE
+}
+
+enum WorkOrderPriority {
+  P1
+  P2
+}
+
+enum WorkOrderPic {
+  GA_INFRAS
+  GA_ELECTRIC
+}
+
+enum StatusApprovalWorkOrder {
+  MENUNGGU_GL
+  MENUNGGU_SH
+  /// Nilai lama; record yang menunggu PJO dipindah ke DISETUJUI karena alur berakhir di SH.
+  MENUNGGU_PJO
+  DISETUJUI
+  DITOLAK
+}
+
+model WorkOrder {
+  id                 Int               @id @default(autoincrement())
+  workOrderNumber    String            @unique @map("work_order_number")
+  sequenceNumber     Int               @unique @map("sequence_number")
+  workOrderName      String            @map("work_order_name")
+  department         String
+  position           String?
+  pic                WorkOrderPic      @default(GA_INFRAS)
+  jobType            String            @map("job_type")
+  userDepartmentName String            @map("user_department_name")
+  description        String            @db.Text
+  location           String?
+  requestedAt        DateTime          @map("requested_at") @db.Date
+  status             WorkOrderStatus   @default(OPEN)
+  priority           WorkOrderPriority @default(P2)
+  closedAt           DateTime?         @map("closed_at")
+  closedDurationDays Int?              @map("closed_duration_days")
+  /// Durasi pekerjaan (hari) - diinput manual oleh admin, terpisah dari durasi WO.
+  workDurationDays   Int?              @map("work_duration_days")
+  imagePaths         String[]          @default([]) @map("image_paths")
+  createdBy          Int               @map("created_by")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  statusApproval      StatusApprovalWorkOrder @default(MENUNGGU_GL) @map("status_approval")
+  disetujuiGlOlehId   Int?                    @map("disetujui_gl_oleh_id")
+  disetujuiGlPada     DateTime?               @map("disetujui_gl_pada")
+  disetujuiShOlehId   Int?                    @map("disetujui_sh_oleh_id")
+  disetujuiShPada     DateTime?               @map("disetujui_sh_pada")
+  disetujuiPjoOlehId  Int?                    @map("disetujui_pjo_oleh_id")
+  disetujuiPjoPada    DateTime?               @map("disetujui_pjo_pada")
+  alasanTolakApproval String?                 @map("alasan_tolak_approval") @db.Text
+
+  creator  User      @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  handover Handover?
+
+  disetujuiGlOleh  User? @relation("PenyetujuGlWorkOrder", fields: [disetujuiGlOlehId], references: [id], onDelete: SetNull)
+  disetujuiShOleh  User? @relation("PenyetujuShWorkOrder", fields: [disetujuiShOlehId], references: [id], onDelete: SetNull)
+  disetujuiPjoOleh User? @relation("PenyetujuPjoWorkOrder", fields: [disetujuiPjoOlehId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([statusApproval])
+  @@index([requestedAt])
+  @@index([department])
+  @@index([pic])
+  @@map("work_orders")
+}
+
+model Handover {
+  id                 Int      @id @default(autoincrement())
+  stpNumber          String   @unique @map("stp_number")
+  sequenceNumber     Int      @unique @map("sequence_number")
+  workOrderId        Int      @unique @map("work_order_id")
+  handoverDate       DateTime @map("handover_date") @db.Date
+  receiverName       String?  @map("receiver_name")
+  receiverPosition   String?  @map("receiver_position")
+  receiverDepartment String?  @map("receiver_department")
+  location           String?
+  handoverNote       String?  @map("handover_note") @db.Text
+  documentationPaths String[] @default([]) @map("documentation_paths")
+  autoCreated        Boolean  @default(false) @map("auto_created")
+  createdBy          Int      @map("created_by")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  creator   User      @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([handoverDate])
+  @@index([receiverDepartment])
+  @@map("handovers")
+}
+
+// ==================================================
+// DAILY ACTIVITY DAN POTONG RUMPUT
+// ==================================================
+
+enum DailyActivityType {
+  DAILY_ACTIVITY
+  GA_MEP_DAILY_ACTIVITY
+  GRASS_CUTTING
+}
+
+enum DailyActivityStatus {
+  OPEN
+  ON_PROGRESS
+  WAITING_APPROVAL
+  CLOSE
+}
+
+enum DailyApprovalStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DailyApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
+model DailyActivity {
+  id                    Int                 @id @default(autoincrement())
+  activityType          DailyActivityType   @default(DAILY_ACTIVITY) @map("activity_type")
+  startDate             DateTime            @map("start_date") @db.Date
+  lastProgressDate      DateTime?           @map("last_progress_date") @db.Date
+  workName              String              @map("work_name")
+  location              String
+  description           String?             @db.Text
+  profilePhotoPath      String              @map("profile_photo_path")
+  preActivityPhotoPaths String[]            @default([]) @map("pre_activity_photo_paths")
+  currentProgress       Int                 @default(0) @map("current_progress")
+  lastPic               String?             @map("last_pic")
+  status                DailyActivityStatus @default(OPEN)
+  approvalStatus        DailyApprovalStatus @default(NONE) @map("approval_status")
+  closeRequestedAt      DateTime?           @map("close_requested_at")
+  closedAt              DateTime?           @map("closed_at")
+  createdBy             Int                 @map("created_by")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  creator           User                    @relation("DailyActivityCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  progressHistories DailyActivityProgress[]
+  approvals         DailyActivityApproval[]
+
+  @@index([activityType])
+  @@index([startDate])
+  @@index([lastProgressDate])
+  @@index([status])
+  @@index([approvalStatus])
+  @@index([createdBy])
+  @@map("daily_activities")
+}
+
+model DailyActivityProgress {
+  id                    Int      @id @default(autoincrement())
+  activityId            Int      @map("activity_id")
+  progressDate          DateTime @map("progress_date") @db.Date
+  previousProgress      Int      @map("previous_progress")
+  addedProgress         Int      @map("added_progress")
+  currentProgress       Int      @map("current_progress")
+  pic                   String
+  notes                 String?  @db.Text
+  preActivityPhotoPaths String[] @default([]) @map("pre_activity_photo_paths")
+  photoPaths            String[] @default([]) @map("photo_paths")
+  requestClose          Boolean  @default(false) @map("request_close")
+  createdBy             Int      @map("created_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  activity DailyActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  creator  User          @relation("DailyProgressCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([activityId])
+  @@index([progressDate])
+  @@index([createdBy])
+  @@map("daily_activity_progresses")
+}
+
+model DailyActivityApproval {
+  id         Int                   @id @default(autoincrement())
+  activityId Int                   @map("activity_id")
+  decision   DailyApprovalDecision
+  comment    String?               @db.Text
+  actedBy    Int                   @map("acted_by")
+  actedAt    DateTime              @default(now()) @map("acted_at")
+  createdAt  DateTime              @default(now()) @map("created_at")
+
+  activity DailyActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  actor    User          @relation("DailyApprovalActor", fields: [actedBy], references: [id], onDelete: Restrict)
+
+  @@index([activityId])
+  @@index([actedBy])
+  @@index([actedAt])
+  @@map("daily_activity_approvals")
+}
+
+model PreActivityCheck {
+  id                        Int      @id @default(autoincrement())
+  job_name                  String
+  activityDate              DateTime @map("activity_date") @db.Date
+  work_location_text        String?
+  heavy_equipment_name_text String?
+  unit_number_text          String?
+  executor_team_text        String?
+  hazard_potential_text     String?
+  control_step_text         String?
+  apd_check                 Boolean  @default(false)
+  tool_condition_check      Boolean  @default(false)
+  work_area_check           Boolean  @default(false)
+  tool_complete_check       Boolean  @default(false)
+  work_permit_check         Boolean  @default(false)
+  sop_check                 Boolean  @default(false)
+  jsa_check                 Boolean  @default(false)
+  lifting_plan_check        Boolean  @default(false)
+  jsa_image                 String?
+  checklist_image           String?
+  height_permit_image       String?
+  health_check              String?
+  health_check_status       String?
+  socialization_photo       String?
+  pic                       String
+  executor_signature        String?
+  supervisorName            String?  @map("supervisor_name")
+  supervisor_signature      String?
+  createdBy                 Int      @map("created_by")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+  creator                   User     @relation("PreActivityCheckCreator", fields: [createdBy], references: [id])
+
+  @@index([activityDate])
+  @@index([createdBy])
+  @@map("pre_activity_checks")
+}
+
+model PostActivity {
+  id               Int      @id @default(autoincrement())
+  activityDate     DateTime @map("activity_date") @db.Date
+  startTime        String   @map("start_time")
+  endTime          String   @map("end_time")
+  workName         String   @map("work_name")
+  progressPercent  Int      @map("progress_percent")
+  morningWeather   String   @map("morning_weather")
+  afternoonWeather String   @map("afternoon_weather")
+  eveningWeather   String   @map("evening_weather")
+  coordinatorCount Int      @default(1) @map("coordinator_count")
+  carpenterCount   Int      @default(1) @map("carpenter_count")
+  helperCount      Int      @default(1) @map("helper_count")
+  approverName     String   @default("ARIEF RAHIM") @map("approver_name")
+  photoPaths       String[] @default([]) @map("photo_paths")
+  createdBy        Int      @map("created_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  creator          User     @relation("PostActivityCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([activityDate])
+  @@index([createdBy])
+  @@map("post_activities")
+}
+
+model P5mMeeting {
+  id                 Int       @id @default(autoincrement())
+  activityDate       DateTime  @map("activity_date") @db.Date
+  startTime          String    @default("00:00") @map("start_time")
+  endTime            String?   @map("end_time")
+  location           String
+  topic              String    @db.Text
+  speaker            String?
+  participants       String?   @db.Text
+  supervisors        Json      @default("[]")
+  supervisorName     String    @default("") @map("supervisor_name")
+  supervisorSignPath String?   @map("supervisor_sign_path")
+  participantNames   String[]  @default([]) @map("participant_names")
+  documentationPaths String[]  @default([]) @map("documentation_paths")
+  notes              String?   @db.Text
+  status             P5mStatus @default(DRAFT)
+  openedAt           DateTime? @map("opened_at")
+  closedAt           DateTime? @map("closed_at")
+  createdBy          Int       @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  creator     User            @relation("P5mMeetingCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  attendances P5mAttendance[]
+
+  @@index([activityDate])
+  @@index([supervisorName])
+  @@index([createdBy])
+  @@map("p5m_meetings")
+}
+
+model P5mAttendance {
+  id                 Int        @id @default(autoincrement())
+  meetingId          Int        @map("meeting_id")
+  userId             Int        @map("user_id")
+  nameSnapshot       String     @map("name_snapshot")
+  nrpSnapshot        String     @map("nrp_snapshot")
+  jobTitleSnapshot   String     @map("job_title_snapshot")
+  departmentSnapshot String     @default("HCGA") @map("department_snapshot")
+  sleep72            Boolean    @map("sleep_72")
+  sleep48            Boolean    @map("sleep_48")
+  sleep24            P5mSleep24 @map("sleep_24")
+  nutritionEnough    Boolean    @map("nutrition_enough")
+  noAlcoholMedicine  Boolean    @map("no_alcohol_medicine")
+  noExcessActivity   Boolean    @map("no_excess_activity")
+  noExcessStress     Boolean    @map("no_excess_stress")
+  noSeriousIllness   Boolean    @map("no_serious_illness")
+  noFamilyProblem    Boolean    @map("no_family_problem")
+  understandsWork    Boolean    @map("understands_work")
+  health             P5mHealth
+  allowedToWork      Boolean?   @map("allowed_to_work")
+  reviewNote         String?    @map("review_note") @db.Text
+  reviewedById       Int?       @map("reviewed_by_id")
+  submittedAt        DateTime   @default(now()) @map("submitted_at")
+  reviewedAt         DateTime?  @map("reviewed_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+
+  meeting  P5mMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user     User       @relation("P5mAttendanceUser", fields: [userId], references: [id], onDelete: Restrict)
+  reviewer User?      @relation("P5mAttendanceReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([meetingId, userId])
+  @@index([meetingId, submittedAt])
+  @@index([userId])
+  @@map("p5m_attendances")
+}
+
+model PreActivity {
+  id                        Int      @id @default(autoincrement())
+  job_name                  String
+  activityDate              DateTime @map("activity_date") @db.Date
+  work_location_text        String?
+  heavy_equipment_name_text String?
+  unit_number_text          String?
+  executor_team_text        String?
+  hazard_potential_text     String?
+  control_step_text         String?
+  apd_check                 Boolean  @default(false)
+  tool_condition_check      Boolean  @default(false)
+  work_area_check           Boolean  @default(false)
+  tool_complete_check       Boolean  @default(false)
+  work_permit_check         Boolean  @default(false)
+  sop_check                 Boolean  @default(false)
+  jsa_check                 Boolean  @default(false)
+  lifting_plan_check        Boolean  @default(false)
+  jsa_image                 String?
+  checklist_image           String?
+  height_permit_image       String?
+  health_check              String?
+  health_check_status       String?
+  socialization_photo       String?
+  pic                       String
+  executor_signature        String?
+  supervisorName            String?  @map("supervisor_name")
+  supervisor_signature      String?
+  createdBy                 Int      @map("created_by")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+  creator                   User     @relation("PreActivityCreator", fields: [createdBy], references: [id])
+
+  @@index([activityDate])
+  @@index([createdBy])
+  @@map("pre_activities")
+}
+
+model CoordinatorSignature {
+  id        Int      @id @default(autoincrement())
+  name      String
+  filePath  String   @map("file_path")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([name])
+  @@map("coordinator_signatures")
+}
+
+model SafetyMeeting {
+  id                 Int      @id @default(autoincrement())
+  meetingDate        DateTime @map("meeting_date") @db.Date
+  location           String?
+  speaker            String?
+  participants       String?
+  material           String
+  supervisors        Json     @default("[]")
+  documentationPaths Json     @default("[]") @map("documentation_paths")
+  createdBy          Int      @map("created_by")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  creator User @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([createdBy])
+  @@index([meetingDate])
+  @@map("safety_meetings")
+}
+
+model TransportRecord {
+  id           Int      @id @default(autoincrement())
+  unitNumber   String   @map("unit_number")
+  department   String
+  vehicleType  String   @default("LV") @map("vehicle_type")
+  fuelDate     DateTime @map("fuel_date") @db.Date
+  hmStart      Decimal  @map("hm_start") @db.Decimal(14, 2)
+  hmEnd        Decimal  @map("hm_end") @db.Decimal(14, 2)
+  totalHm      Decimal  @default(0) @map("total_hm") @db.Decimal(14, 2)
+  hmPerShift   Decimal  @default(0) @map("hm_per_shift") @db.Decimal(14, 2)
+  kmPerLiter   Decimal  @default(0) @map("km_per_liter") @db.Decimal(14, 2)
+  totalLiter   Decimal  @map("total_liter") @db.Decimal(14, 2)
+  lostTimeBd   Decimal  @default(0) @map("lost_time_bd") @db.Decimal(14, 2)
+  targetUa     Decimal  @default(0) @map("target_ua") @db.Decimal(14, 2)
+  actualUa     Decimal  @default(0) @map("actual_ua") @db.Decimal(14, 2)
+  uaPercentage Decimal  @default(0) @map("ua_percentage") @db.Decimal(8, 2)
+  unitStatus   String   @default("READY") @map("unit_status")
+  achievement  String   @default("TERCAPAI")
+  createdBy    Int      @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  creator      User     @relation("TransportRecordCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([fuelDate])
+  @@index([unitNumber])
+  @@index([department])
+  @@index([createdBy])
+  @@map("transport_records")
+}
+
+// ==================================================
+// ORDER PACK MEAL
+// ==================================================
+
+// Resi order tidak melalui alur approval berjenjang - status ini cuma label
+// bebas yang diubah manual oleh Admin/HCGA, bukan workflow persetujuan.
+enum StatusApprovalPackMeal {
+  MENUNGGU
+  DISETUJUI
+  DITOLAK
+}
+
+// Vendor tidak punya akun sendiri di sistem - status pengiriman diperbarui
+// manual oleh Admin/HCGA.
+enum StatusDeliveryPackMeal {
+  DIPROSES
+  SELESAI
+  DIBATALKAN
+}
+
+model PackMealOrder {
+  id               Int                    @id @default(autoincrement())
+  orderNumber      String                 @unique @map("order_number")
+  orderDate        DateTime               @map("order_date") @db.Date
+  sequenceNumber   Int                    @map("sequence_number")
+  neededDate       DateTime               @map("needed_date") @db.Date
+  deliveryLocation String                 @map("delivery_location")
+  department       String?
+  /**
+   * Nama kegiatan/acara - dulu kolom nomor kontak, diganti sesuai kebutuhan resi.
+   */
+  kegiatan         String?
+  deliveryTime     String?                @map("delivery_time")
+  notes            String?                @db.Text
+  approvedFormPath String                 @map("approved_form_path")
+  totalPacks       Int                    @default(0) @map("total_packs")
+  /**
+   * Vendor pelaksana - ditentukan Admin/HCGA, bukan diisi saat order dibuat.
+   */
+  vendor           String?
+  statusApproval   StatusApprovalPackMeal @default(MENUNGGU) @map("status_approval")
+  statusDelivery   StatusDeliveryPackMeal @default(DIPROSES) @map("status_delivery")
+  createdBy        Int                    @map("created_by")
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  creator User                @relation("PackMealOrderCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  items   PackMealOrderItem[]
+
+  @@unique([orderDate, sequenceNumber])
+  @@index([orderDate])
+  @@index([neededDate])
+  @@index([createdBy])
+  @@map("pack_meal_orders")
+}
+
+model PackMealOrderItem {
+  id        Int      @id @default(autoincrement())
+  orderId   Int      @map("order_id")
+  orderType String   @map("order_type")
+  quantity  Int
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  order PackMealOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("pack_meal_order_items")
+}
+
+// ==================================================
+// ORDER PACK MEAL MINING - pencatatan rutin harian per area
+// ==================================================
+
+model MiningPackMealEntry {
+  id                     Int      @id @default(autoincrement())
+  date                   DateTime @db.Date
+  area                   String
+  dropLocation           String?  @map("drop_location")
+  dropTimes              String?  @map("drop_times")
+  orderedBy              String?  @map("ordered_by")
+  notes                  String?  @db.Text
+  rosterLunch            Int      @default(0) @map("roster_lunch")
+  rosterDinner           Int      @default(0) @map("roster_dinner")
+  rosterSpecialMeal      Int      @default(0) @map("roster_special_meal")
+  rosterSpecialSnack     Int      @default(0) @map("roster_special_snack")
+  additionalLunch        Int      @default(0) @map("additional_lunch")
+  additionalDinner       Int      @default(0) @map("additional_dinner")
+  additionalSpecialMeal  Int      @default(0) @map("additional_special_meal")
+  additionalSpecialSnack Int      @default(0) @map("additional_special_snack")
+  receivedLunch          Int?     @map("received_lunch")
+  receivedDinner         Int?     @map("received_dinner")
+  receivedSpecialMeal    Int?     @map("received_special_meal")
+  receivedSpecialSnack   Int?     @map("received_special_snack")
+  createdBy              Int      @map("created_by")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  creator User @relation("MiningPackMealEntryCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@unique([date, area])
+  @@index([date])
+  @@index([area])
+  @@index([createdBy])
+  @@map("mining_pack_meal_entries")
+}
+
+// ==================================================
+// DEKLARASI DINAS MODULE
+// ==================================================
+
+enum JenisDeklarasi {
+  PERJALANAN_DINAS
+  UANG_OPERASIONAL
+}
+
+enum StatusDeklarasi {
+  DRAFT
+  DIAJUKAN
+  DIVERIFIKASI
+  MENUNGGU_FA
+  DISETUJUI
+  DITOLAK
+  /// Sudah diverifikasi Admin HC, menunggu approval Group Leader R&D.
+  MENUNGGU_GL
+  /// Sudah di-approve GL R&D, menunggu approval Section Head.
+  MENUNGGU_SH
+  /// Sudah di-approve Section Head, menunggu approval Project Manager (PJO).
+  MENUNGGU_PJO
+}
+
+model Deklarasi {
+  id               Int             @id @default(autoincrement())
+  kodeDeklarasi    String          @unique @map("kode_deklarasi") @db.VarChar(80)
+  idPengguna       Int             @map("id_pengguna")
+  idSaldo          Int?            @map("id_saldo")
+  nrp              String          @map("nrp") @db.VarChar(50)
+  namaPengguna     String          @map("nama_pengguna") @db.VarChar(120)
+  jenisDeklarasi   JenisDeklarasi  @map("jenis_deklarasi")
+  tanggalKegiatan  DateTime        @map("tanggal_kegiatan") @db.Date
+  lokasi           String          @map("lokasi") @db.VarChar(150)
+  keterangan       String          @map("keterangan") @db.Text
+  nomorStd         String?         @map("nomor_std") @db.VarChar(120)
+  totalNominal     Decimal         @default(0) @map("total_nominal") @db.Decimal(15, 2)
+  status           StatusDeklarasi @default(DRAFT)
+  alasanDitolak    String?         @map("alasan_ditolak") @db.Text
+  tanggalDisetujui DateTime?       @map("tanggal_disetujui") @db.Timestamp(3)
+  /// Jejak persetujuan untuk tanda tangan "APPROVED" di PDF.
+  tanggalDiajukan     DateTime? @map("tanggal_diajukan") @db.Timestamp(3)
+  diverifikasiOlehId  Int?      @map("diverifikasi_oleh_id")
+  diverifikasiNama    String?   @map("diverifikasi_nama") @db.VarChar(120)
+  diverifikasiJabatan String?   @map("diverifikasi_jabatan") @db.VarChar(150)
+  diverifikasiPeran   String?   @map("diverifikasi_peran") @db.VarChar(40)
+  tanggalDiverifikasi DateTime? @map("tanggal_diverifikasi") @db.Timestamp(3)
+  disetujuiOlehId     Int?      @map("disetujui_oleh_id")
+  disetujuiNama       String?   @map("disetujui_nama") @db.VarChar(120)
+  disetujuiJabatan    String?   @map("disetujui_jabatan") @db.VarChar(150)
+  glOlehId            Int?      @map("gl_oleh_id")
+  glNama              String?   @map("gl_nama") @db.VarChar(120)
+  glJabatan           String?   @map("gl_jabatan") @db.VarChar(150)
+  tanggalGl           DateTime? @map("tanggal_gl") @db.Timestamp(3)
+  shOlehId            Int?      @map("sh_oleh_id")
+  shNama              String?   @map("sh_nama") @db.VarChar(120)
+  shJabatan           String?   @map("sh_jabatan") @db.VarChar(150)
+  tanggalSh           DateTime? @map("tanggal_sh") @db.Timestamp(3)
+  pjoOlehId           Int?      @map("pjo_oleh_id")
+  pjoNama             String?   @map("pjo_nama") @db.VarChar(120)
+  pjoJabatan          String?   @map("pjo_jabatan") @db.VarChar(150)
+  tanggalPjo          DateTime? @map("tanggal_pjo") @db.Timestamp(3)
+  createdAt        DateTime        @default(now()) @map("dibuat_pada")
+  updatedAt        DateTime        @updatedAt @map("diperbarui_pada")
+
+  @@map("deklarasi")
+}
+
+enum KategoriNota {
+  MAKAN
+  AKOMODASI
+  TRANSPORTASI
+  LAUNDRY
+  DANA_OPERASIONAL_W1
+  DANA_OPERASIONAL_W2
+  DANA_OPERASIONAL_BOD
+  DANA_OPERASIONAL_BYD
+  DANA_OPERASIONAL_KHUSUS
+}
+
+enum StatusVerifikasiNota {
+  BELUM_OCR
+  OCR_SELESAI
+  DIVERIFIKASI
+  DITOLAK
+}
+
+model Nota {
+  id                   Int                  @id @default(autoincrement())
+  idDeklarasi          Int                  @map("id_deklarasi")
+  kategoriNota         KategoriNota?        @map("kategori_nota")
+  barangJasa           String?              @map("barang_jasa") @db.VarChar(255)
+  picSettlement        String?              @map("pic_settlement") @db.VarChar(150)
+  keteranganSettlement String?              @map("keterangan_settlement") @db.Text
+  jumlahItemSettlement Int                  @default(1) @map("jumlah_item_settlement")
+  namaFile             String               @map("nama_file") @db.VarChar(180)
+  pathFile             String               @map("path_file") @db.VarChar(255)
+  hasilOcrText         String?              @map("hasil_ocr_text") @db.Text
+  nominalOcr           Decimal              @default(0) @map("nominal_ocr") @db.Decimal(15, 2)
+  nominalFinal         Decimal              @default(0) @map("nominal_final") @db.Decimal(15, 2)
+  apakahDikoreksi      Boolean              @default(false) @map("apakah_dikoreksi")
+  alasanKoreksi        String?              @map("alasan_koreksi") @db.Text
+  statusVerifikasi     StatusVerifikasiNota @default(BELUM_OCR) @map("status_verifikasi")
+  createdAt            DateTime             @default(now()) @map("dibuat_pada")
+  updatedAt            DateTime             @updatedAt @map("diperbarui_pada")
+
+  @@map("nota")
+}
+
+enum StatusDataDatabaseSettlement {
+  AKTIF
+  DIBATALKAN
+}
+
+model DatabaseSettlement {
+  id               Int                          @id @default(autoincrement())
+  idDeklarasi      Int                          @map("id_deklarasi")
+  idSaldo          Int?                         @map("id_saldo")
+  idPengguna       Int                          @map("id_pengguna")
+  kodeJanganDiubah String                       @map("kode_jangan_diubah") @db.VarChar(50)
+  nomorSettlement  String                       @map("nomor_settlement") @db.VarChar(50)
+  item             Int                          @map("item")
+  itemSett         String                       @map("item_sett") @db.VarChar(50)
+  department       String                       @default("HCGA") @map("department") @db.VarChar(120)
+  tanggalPembuatan DateTime                     @map("tanggal_pembuatan") @db.Date
+  tanggalPerItem   DateTime                     @map("tanggal_per_item") @db.Date
+  namaBarangJasa   String                       @map("nama_barang_jasa") @db.VarChar(255)
+  qty              Decimal                      @default(1) @map("qty") @db.Decimal(15, 2)
+  hargaPerQty      Decimal                      @default(0) @map("harga_per_qty") @db.Decimal(15, 2)
+  total            Decimal                      @default(0) @map("total") @db.Decimal(15, 2)
+  keterangan       String?                      @map("keterangan") @db.Text
+  costCenter       String                       @default("HCGA") @map("cost_center") @db.VarChar(120)
+  nomorRabPb       String?                      @map("nomor_rab_pb") @db.VarChar(160)
+  pic              String?                      @map("pic") @db.VarChar(150)
+  statusData       StatusDataDatabaseSettlement @default(AKTIF) @map("status_data")
+  createdAt        DateTime                     @default(now()) @map("dibuat_pada")
+  updatedAt        DateTime                     @updatedAt @map("diperbarui_pada")
+
+  @@unique([idDeklarasi, item])
+  @@map("database_settlement")
+}
+
+enum StatusSaldo {
+  AKTIF
+  PAS
+  ADA_SISA
+  MELEBIHI_NOMINAL
+  MENUNGGU_PENGEMBALIAN
+  SELESAI
+}
+
+enum StatusBuktiPengembalian {
+  BELUM_UPLOAD
+  DIAJUKAN
+  DISETUJUI
+  DITOLAK
+}
+
+model Saldo {
+  id                             Int                     @id @default(autoincrement())
+  idPengguna                     Int                     @map("id_pengguna")
+  nrp                            String                  @map("nrp")
+  namaPengguna                   String                  @map("nama_pengguna")
+  lokasi                         String?                 @map("lokasi") @db.VarChar(120)
+  jenisSaldo                     JenisDeklarasi          @map("jenis_saldo")
+  nominalTransfer                Decimal                 @default(0) @map("nominal_transfer") @db.Decimal(15, 2)
+  totalPenggunaan                Decimal                 @default(0) @map("total_penggunaan") @db.Decimal(15, 2)
+  sisaSaldo                      Decimal                 @default(0) @map("sisa_saldo") @db.Decimal(15, 2)
+  nominalPengembalian            Decimal                 @default(0) @map("nominal_pengembalian") @db.Decimal(15, 2)
+  tanggalTransfer                DateTime                @map("tanggal_transfer") @db.Date
+  tanggalMulai                   DateTime?               @map("tanggal_mulai") @db.Date
+  tanggalSelesai                 DateTime?               @map("tanggal_selesai") @db.Date
+  keterangan                     String?                 @map("keterangan") @db.Text
+  nomorStd                       String?                 @map("nomor_std") @db.VarChar(120)
+  statusSaldo                    StatusSaldo             @default(AKTIF) @map("status_saldo")
+  namaFileBuktiPengembalian      String?                 @map("nama_file_bukti_pengembalian") @db.VarChar(255)
+  pathFileBuktiPengembalian      String?                 @map("path_file_bukti_pengembalian") @db.VarChar(255)
+  statusBuktiPengembalian        StatusBuktiPengembalian @default(BELUM_UPLOAD) @map("status_bukti_pengembalian")
+  alasanBuktiPengembalianDitolak String?                 @map("alasan_bukti_pengembalian_ditolak") @db.Text
+  tanggalUploadBuktiPengembalian DateTime?               @map("tanggal_upload_bukti_pengembalian") @db.Timestamp
+  tanggalVerifikasiPengembalian  DateTime?               @map("tanggal_verifikasi_pengembalian") @db.Timestamp
+  createdAt                      DateTime                @default(now()) @map("dibuat_pada")
+  updatedAt                      DateTime                @updatedAt @map("diperbarui_pada")
+
+  @@map("saldo")
+}
+
+enum StatusPengajuan {
+  DIAJUKAN
+  DISETUJUI
+  DITOLAK
+  MENUNGGU_TRANSFER
+  SELESAI
+}
+
+model Pengajuan {
+  id                    Int             @id @default(autoincrement())
+  suratTugasId          Int?            @map("surat_tugas_id")
+  idPengguna            Int             @map("id_pengguna")
+  nrp                   String          @map("nrp") @db.VarChar(50)
+  namaPengguna          String          @map("nama_pengguna") @db.VarChar(150)
+  jenisPengajuan        JenisDeklarasi  @default(PERJALANAN_DINAS) @map("jenis_pengajuan")
+  lokasi                String?         @map("lokasi") @db.VarChar(120)
+  keterangan            String?         @map("keterangan") @db.Text
+  nomorStd              String?         @map("nomor_std") @db.VarChar(120)
+  nomorRab              String?         @map("nomor_rab") @db.VarChar(120)
+  namaFileStd           String?         @map("nama_file_std") @db.VarChar(255)
+  pathFileStd           String?         @map("path_file_std") @db.VarChar(255)
+  namaFileRab           String          @map("nama_file_rab") @db.VarChar(255)
+  pathFileRab           String          @map("path_file_rab") @db.VarChar(255)
+  nominalTransfer       Decimal         @default(0) @map("nominal_transfer") @db.Decimal(15, 2)
+  namaFileBuktiTransfer String?         @map("nama_file_bukti_transfer") @db.VarChar(255)
+  pathFileBuktiTransfer String?         @map("path_file_bukti_transfer") @db.VarChar(255)
+  tanggalTransfer       DateTime?       @map("tanggal_transfer") @db.Date
+  tanggalMulai          DateTime?       @map("tanggal_mulai") @db.Date
+  tanggalSelesai        DateTime?       @map("tanggal_selesai") @db.Date
+  idSaldo               Int?            @map("id_saldo")
+  statusPengajuan       StatusPengajuan @default(DIAJUKAN) @map("status_pengajuan")
+  catatanAdmin          String?         @map("catatan_admin") @db.Text
+  tanggalPengajuan      DateTime        @map("tanggal_pengajuan") @db.Date
+  createdAt             DateTime        @default(now()) @map("dibuat_pada")
+  updatedAt             DateTime        @updatedAt @map("diperbarui_pada")
+
+  suratTugas SuratTugasDinas? @relation(fields: [suratTugasId], references: [id], onDelete: Cascade)
+
+  @@index([suratTugasId])
+  @@map("pengajuan")
+}
+
+// ==================================================
+// MCU PERIODIK
+// Digitalisasi monitoring Medical Check Up periodik.
+// Referensi alur: alur-workflow-mcu-periodik-v3.md
+// ==================================================
+
+enum StatusKerja {
+  AKTIF
+  DIRUMAHKAN
+  RESIGN
+}
+
+// Dirumahkan melewati FIT dua tahap: FIT atas sakitnya, lalu FIT MCU lengkap.
+enum StatusKesehatanDirumahkan {
+  SAKIT
+  FIT_SAKIT
+}
+
+/**
+ * Dipakai untuk otomatis memilih sapaan "Bapak"/"Ibu" di notifikasi WA (tiket & travel).
+ */
+enum GenderKaryawan {
+  LAKI_LAKI
+  PEREMPUAN
+}
+
+enum JenisMcu {
+  AWAL
+  BERKALA
+  KHUSUS
+}
+
+enum StatusPendaftaran {
+  DRAFT
+  TERKUNCI
+  SELESAI
+  DIBATALKAN
+}
+
+enum StatusSuratPengantar {
+  DRAFT
+  TERKIRIM
+}
+
+enum StatusReview {
+  MENUNGGU
+  DIREVIEW
+  SELESAI
+}
+
+// UNFIT = Dokter menyatakan tidak layak bekerja: tanpa Follow Up / induksi,
+// karyawan otomatis masuk daftar "Tidak Boleh Bekerja" sampai ada
+// rekomendasi FIT/FU yang lebih baru (tindak lanjut HC, mis. proses PHK).
+enum StatusRekomendasi {
+  FIT
+  FOLLOW_UP
+  UNFIT
+}
+
+// Pembiayaan FU dipilih HC: mandiri atau ditanggung HCGA.
+enum PosBiayaFollowUp {
+  MANDIRI
+  DITANGGUNG_HCGA
+}
+
+enum StatusFollowUp {
+  MENUNGGU_TANGGAL
+  TERJADWAL
+  TERLAKSANA
+  TERLAMBAT_RESCHEDULE
+  SELESAI
+}
+
+enum TipePengunggah {
+  KARYAWAN
+  KLINIK_TERKONEKSI
+  HC
+  ADMIN_DEPT
+}
+
+enum StatusInduksiUlang {
+  MENUNGGU
+  /// Admin Dept mengajukan tanggal, menunggu persetujuan SHE.
+  DIAJUKAN
+  /// Pengajuan jadwal ditolak SHE; Admin Dept mengajukan ulang.
+  DITOLAK
+  TERJADWAL
+  /// Bukti pelaksanaan sudah diupload Admin Dept, menunggu verifikasi SHE.
+  MENUNGGU_VERIFIKASI
+  SELESAI
+}
+
+enum TipeNotifikasiMcu {
+  REMINDER_H3_BULAN
+  JADWAL_MCU
+  REKOMENDASI_FIT_FU
+  PILIHAN_TANGGAL_FU
+  REMINDER_FU_ULANG
+  HASIL_FU
+  INDUKSI_ULANG
+}
+
+enum KanalNotifikasi {
+  EMAIL_OUTLOOK
+  IN_APP
+}
+
+enum StatusKirimNotifikasi {
+  MENUNGGU
+  TERKIRIM
+  GAGAL
+}
+
+// --------------------------------------------------
+// DEPARTEMEN
+// --------------------------------------------------
+
+model Departemen {
+  id             Int      @id @default(autoincrement())
+  namaDepartemen String   @unique @map("nama_departemen")
+  adminAkunId    Int?     @map("admin_akun_id")
+  aktif          Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  adminAkun    User?          @relation("AdminDepartemen", fields: [adminAkunId], references: [id], onDelete: SetNull)
+  karyawan     Karyawan[]
+  jadwalMcu    JadwalMcu[]
+  induksiUlang InduksiUlang[]
+
+  @@index([adminAkunId])
+  @@map("departemen")
+}
+
+// --------------------------------------------------
+// KARYAWAN
+// tanggal_mcu_berikutnya = tanggal_mcu_expired - 3 bulan (pemicu reminder)
+// --------------------------------------------------
+
+model Karyawan {
+  id                        Int                        @id @default(autoincrement())
+  nik                       String                     @unique
+  nama                      String
+  gender                    GenderKaryawan?
+  departemenId              Int                        @map("departemen_id")
+  jabatan                   String?
+  email                     String?
+  noTelepon                 String?                    @map("no_telepon")
+  tanggalLahir              DateTime?                  @map("tanggal_lahir") @db.Date
+  tanggalMcuTerakhir        DateTime?                  @map("tanggal_mcu_terakhir") @db.Date
+  tanggalMcuExpired         DateTime?                  @map("tanggal_mcu_expired") @db.Date
+  tanggalMcuBerikutnya      DateTime?                  @map("tanggal_mcu_berikutnya") @db.Date
+  statusKerja               StatusKerja                @default(AKTIF) @map("status_kerja")
+  statusKesehatanDirumahkan StatusKesehatanDirumahkan? @map("status_kesehatan_dirumahkan")
+  akunId                    Int?                       @unique @map("akun_id")
+  /**
+   * Hasil cek terakhir apakah noTelepon terdaftar WhatsApp — null = belum pernah dicek.
+   */
+  waTerdaftar               Boolean?                   @map("wa_terdaftar")
+  waDicekPada               DateTime?                  @map("wa_dicek_pada")
+  createdAt                 DateTime                   @default(now()) @map("created_at")
+  updatedAt                 DateTime                   @updatedAt @map("updated_at")
+
+  departemen   Departemen     @relation(fields: [departemenId], references: [id], onDelete: Restrict)
+  akun         User?          @relation(fields: [akunId], references: [id], onDelete: SetNull)
+  jadwalMcu    JadwalMcu[]
+  followUp     FollowUp[]
+  induksiUlang InduksiUlang[]
+  dokumenMcu   McuDokumenKaryawan[]
+
+  transportTiket  TransportTiket[]
+  travelPenumpang TravelPenumpang[]
+
+  @@index([departemenId])
+  @@index([statusKerja])
+  @@index([tanggalMcuBerikutnya])
+  @@index([tanggalMcuExpired])
+  @@map("karyawan")
+}
+
+// --------------------------------------------------
+// KLINIK
+// Klinik terkoneksi punya akun & bisa submit hasil sendiri.
+// --------------------------------------------------
+
+model Klinik {
+  id          Int      @id @default(autoincrement())
+  namaKlinik  String   @map("nama_klinik")
+  alamat      String?  @db.Text
+  picKlinik   String?  @map("pic_klinik")
+  terkoneksi  Boolean  @default(false)
+  akunId      Int?     @map("akun_id")
+  statusAktif Boolean  @default(true) @map("status_aktif")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  akun           User?            @relation("AkunKlinik", fields: [akunId], references: [id], onDelete: SetNull)
+  jadwalMcu      JadwalMcu[]
+  suratPengantar SuratPengantar[]
+  followUp       FollowUp[]
+
+  @@index([terkoneksi])
+  @@index([statusAktif])
+  @@map("klinik")
+}
+
+// --------------------------------------------------
+// JADWAL MCU
+// tanggal_lock = tanggal_mcu - 3 hari; setelah terkunci hanya HC yang boleh ubah.
+// --------------------------------------------------
+
+model JadwalMcu {
+  id                Int               @id @default(autoincrement())
+  karyawanId        Int               @map("karyawan_id")
+  departemenId      Int               @map("departemen_id")
+  tanggalMcu        DateTime          @map("tanggal_mcu") @db.Date
+  jenisMcu          JenisMcu          @default(BERKALA) @map("jenis_mcu")
+  jenisPemeriksaan  String?           @map("jenis_pemeriksaan")
+  klinikId          Int?              @map("klinik_id")
+  nomorAntrian      String?           @map("nomor_antrian")
+  ikutAntreanUmum   Boolean           @default(false) @map("ikut_antrean_umum")
+  suratPengantarId  Int?              @map("surat_pengantar_id")
+  statusPendaftaran StatusPendaftaran @default(DRAFT) @map("status_pendaftaran")
+  tanggalLock       DateTime          @map("tanggal_lock") @db.Date
+  /// Expired MCU karyawan yang berlaku saat jadwal dibuat - acuan lead time di Monitoring.
+  tanggalExpiredAcuan DateTime?       @map("tanggal_expired_acuan") @db.Date
+  catatan           String?           @db.Text
+  diubahOlehHcId    Int?              @map("diubah_oleh_hc_id")
+  diubahOlehHcAt    DateTime?         @map("diubah_oleh_hc_at")
+  alasanPerubahanHc String?           @map("alasan_perubahan_hc") @db.Text
+  /// Kapan WA pengingat puasa H-1 dikirim ke karyawan (null = belum).
+  reminderPuasaAt   DateTime?         @map("reminder_puasa_at")
+  /// Kode unik per tahun: INISIAL-NRP-YY (mis. MMK-260207-27); MCU kedua di tahun yang sama -2, dst. Null bila dibatalkan.
+  kodeMcu           String?           @unique @map("kode_mcu")
+  dibatalkanAt      DateTime?         @map("dibatalkan_at")
+  dibuatOlehId      Int               @map("dibuat_oleh_id")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  karyawan       Karyawan        @relation(fields: [karyawanId], references: [id], onDelete: Cascade)
+  departemen     Departemen      @relation(fields: [departemenId], references: [id], onDelete: Restrict)
+  klinik         Klinik?         @relation(fields: [klinikId], references: [id], onDelete: SetNull)
+  diubahOlehHc   User?           @relation("PengubahJadwalMcu", fields: [diubahOlehHcId], references: [id], onDelete: SetNull)
+  dibuatOleh     User            @relation("PembuatJadwalMcu", fields: [dibuatOlehId], references: [id], onDelete: Restrict)
+  suratPengantar SuratPengantar? @relation(fields: [suratPengantarId], references: [id], onDelete: SetNull)
+  hasilMcu       HasilMcu?
+
+  @@index([karyawanId])
+  @@index([departemenId])
+  @@index([tanggalMcu])
+  @@index([statusPendaftaran])
+  @@index([jenisMcu])
+  @@index([suratPengantarId])
+  @@map("jadwal_mcu")
+}
+
+// --------------------------------------------------
+// SURAT PENGANTAR MCU (diterbitkan HC)
+// Satu surat bisa mencakup beberapa Jadwal MCU sekaligus (batch ke
+// satu klinik tujuan yang sama), mengikuti format PPA-ADR-F-HCGA.
+// Surat pengantar FU tidak ada di sini - FU memakai surat rujukan Dokter.
+// --------------------------------------------------
+
+model SuratPengantar {
+  id            Int                  @id @default(autoincrement())
+  nomorSurat    String               @unique @map("nomor_surat")
+  nomorUrut     Int                  @map("nomor_urut")
+  tahunTerbit   Int                  @map("tahun_terbit")
+  klinikId      Int?                 @map("klinik_id")
+  tanggalTerbit DateTime             @map("tanggal_terbit") @db.Date
+  catatan       String?              @db.Text
+  filePdf       String?              @map("file_pdf")
+  status        StatusSuratPengantar @default(DRAFT)
+  tanggalKirim  DateTime?            @map("tanggal_kirim")
+  diterbitkanId Int                  @map("diterbitkan_id")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+
+  jadwalMcu   JadwalMcu[]
+  klinik      Klinik?     @relation(fields: [klinikId], references: [id], onDelete: SetNull)
+  diterbitkan User        @relation("PenerbitSuratPengantar", fields: [diterbitkanId], references: [id], onDelete: Restrict)
+
+  @@unique([tahunTerbit, nomorUrut])
+  @@index([status])
+  @@index([tanggalTerbit])
+  @@map("surat_pengantar")
+}
+
+// --------------------------------------------------
+// HASIL MCU (file mentah - hanya HC & Dokter)
+// retensi_hapus_at = tanggal_upload + 6 bulan
+// --------------------------------------------------
+
+model HasilMcu {
+  id             Int            @id @default(autoincrement())
+  jadwalMcuId    Int            @unique @map("jadwal_mcu_id")
+  tanggalUpload  DateTime       @default(now()) @map("tanggal_upload")
+  diunggahOlehId Int            @map("diunggah_oleh_id")
+  tipePengunggah TipePengunggah @map("tipe_pengunggah")
+  fileHasilMcu   String         @map("file_hasil_mcu")
+  namaFileAsli   String?        @map("nama_file_asli")
+  statusReview   StatusReview   @default(MENUNGGU) @map("status_review")
+  retensiHapusAt DateTime       @map("retensi_hapus_at") @db.Date
+  fileDihapusAt  DateTime?      @map("file_dihapus_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  jadwalMcu    JadwalMcu        @relation(fields: [jadwalMcuId], references: [id], onDelete: Cascade)
+  diunggahOleh User             @relation("PengunggahHasilMcu", fields: [diunggahOlehId], references: [id], onDelete: Restrict)
+  rekomendasi  RekomendasiMcu[]
+
+  @@index([statusReview])
+  @@index([retensiHapusAt])
+  @@index([tanggalUpload])
+  @@map("hasil_mcu")
+}
+
+// --------------------------------------------------
+// REKOMENDASI MCU (Dokter)
+// Jika FU, Dokter sekaligus menerbitkan surat rujukan FU.
+// --------------------------------------------------
+
+model RekomendasiMcu {
+  id                     Int               @id @default(autoincrement())
+  hasilMcuId             Int               @map("hasil_mcu_id")
+  hasilFollowUpAsalId    Int?              @unique @map("hasil_follow_up_asal_id")
+  dokterId               Int               @map("dokter_id")
+  status                 StatusRekomendasi
+  catatanMedisTerbatas   String?           @map("catatan_medis_terbatas") @db.Text
+  // Nama penyakit/diagnosis yang membuat MCU ini Follow Up (diisi Dokter; boleh beberapa dipisah koma). Data medis: hanya HC & Dokter.
+  penyakit               String?           @db.Text
+  filePdfRekomendasi     String?           @map("file_pdf_rekomendasi")
+  /// PDF rekomendasi Dokter tambahan (tanpa batas jumlah) selain file_pdf_rekomendasi.
+  filePdfTambahan        String[]          @default([]) @map("file_pdf_tambahan")
+  suratRujukanFu         String?           @map("surat_rujukan_fu")
+  /// Opsional untuk FIT (diupload Dokter): Certificate of Fitness & Surat Keterangan.
+  fileCof                String?           @map("file_cof")
+  fileSuk                String?           @map("file_suk")
+  fileCofTambahan        String[]          @default([]) @map("file_cof_tambahan")
+  fileSukTambahan        String[]          @default([]) @map("file_suk_tambahan")
+  nomorSuratRujukan      String?           @unique @map("nomor_surat_rujukan")
+  siklusKe               Int               @default(1) @map("siklus_ke")
+  tanggalSubmit          DateTime          @default(now()) @map("tanggal_submit")
+  diteruskanKeDeptAt     DateTime?         @map("diteruskan_ke_dept_at")
+  diteruskanKeKaryawanAt DateTime?         @map("diteruskan_ke_karyawan_at")
+  diteruskanOlehId       Int?              @map("diteruskan_oleh_id")
+  retensiHapusAt         DateTime          @map("retensi_hapus_at") @db.Date
+  fileDihapusAt          DateTime?         @map("file_dihapus_at")
+  createdAt              DateTime          @default(now()) @map("created_at")
+  updatedAt              DateTime          @updatedAt @map("updated_at")
+
+  hasilMcu          HasilMcu       @relation(fields: [hasilMcuId], references: [id], onDelete: Cascade)
+  hasilFollowUpAsal HasilFollowUp? @relation("RekomendasiDariHasilFu", fields: [hasilFollowUpAsalId], references: [id], onDelete: SetNull)
+  dokter            User           @relation("DokterRekomendasi", fields: [dokterId], references: [id], onDelete: Restrict)
+  followUp          FollowUp?
+  induksiUlang      InduksiUlang?
+
+  @@index([hasilMcuId])
+  @@index([status])
+  @@index([tanggalSubmit])
+  @@index([retensiHapusAt])
+  @@map("rekomendasi_mcu")
+}
+
+// --------------------------------------------------
+// FOLLOW UP
+// Biaya selalu mandiri; batas waktu ditetapkan HC manual
+// (maksimal 2 bulan setelah MCU ulang).
+// --------------------------------------------------
+
+model FollowUp {
+  id                     Int              @id @default(autoincrement())
+  rekomendasiId          Int              @unique @map("rekomendasi_id")
+  karyawanId             Int              @map("karyawan_id")
+  posBiaya               PosBiayaFollowUp @default(MANDIRI) @map("pos_biaya")
+  /// Rentang pelaksanaan FU ditentukan Dokter saat rekomendasi: dari tanggal_mulai_fu s/d batas_waktu_fu.
+  tanggalMulaiFu         DateTime?        @map("tanggal_mulai_fu") @db.Date
+  batasWaktuFu           DateTime?        @map("batas_waktu_fu") @db.Date
+  /// Penetap rentang/batas (Dokter saat rekomendasi, atau HC saat koreksi).
+  ditetapkanOlehHcId     Int?             @map("ditetapkan_oleh_hc_id")
+  ditetapkanAt           DateTime?        @map("ditetapkan_at")
+  tanggalPilihanKaryawan DateTime?        @map("tanggal_pilihan_karyawan") @db.Date
+  klinikId               Int?             @map("klinik_id")
+  /// Klinik di luar daftar master (diketik manual oleh Admin Dept / HC).
+  namaKlinikManual       String?          @map("nama_klinik_manual")
+  status                 StatusFollowUp   @default(MENUNGGU_TANGGAL)
+  jumlahReminderHc       Int              @default(0) @map("jumlah_reminder_hc")
+  reminderTerakhirAt     DateTime?        @map("reminder_terakhir_at")
+  siklusKe               Int              @default(1) @map("siklus_ke")
+  ditutupAt              DateTime?        @map("ditutup_at")
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+
+  rekomendasi    RekomendasiMcu  @relation(fields: [rekomendasiId], references: [id], onDelete: Cascade)
+  karyawan       Karyawan        @relation(fields: [karyawanId], references: [id], onDelete: Cascade)
+  ditetapkanOleh User?           @relation("PenetapBatasFollowUp", fields: [ditetapkanOlehHcId], references: [id], onDelete: SetNull)
+  klinik         Klinik?         @relation(fields: [klinikId], references: [id], onDelete: SetNull)
+  hasilFollowUp  HasilFollowUp[]
+
+  @@index([karyawanId])
+  @@index([status])
+  @@index([batasWaktuFu])
+  @@map("follow_up")
+}
+
+// --------------------------------------------------
+// HASIL FOLLOW UP
+// Direview ulang -> melahirkan RekomendasiMcu baru (loop sampai FIT).
+// --------------------------------------------------
+
+model HasilFollowUp {
+  id             Int            @id @default(autoincrement())
+  followUpId     Int            @map("follow_up_id")
+  tanggalSubmit  DateTime       @default(now()) @map("tanggal_submit")
+  diunggahOlehId Int            @map("diunggah_oleh_id")
+  tipePengunggah TipePengunggah @map("tipe_pengunggah")
+  fileHasilFu    String         @map("file_hasil_fu")
+  namaFileAsli   String?        @map("nama_file_asli")
+  statusReview   StatusReview   @default(MENUNGGU) @map("status_review")
+  retensiHapusAt DateTime       @map("retensi_hapus_at") @db.Date
+  fileDihapusAt  DateTime?      @map("file_dihapus_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  followUp        FollowUp        @relation(fields: [followUpId], references: [id], onDelete: Cascade)
+  diunggahOleh    User            @relation("PengunggahHasilFollowUp", fields: [diunggahOlehId], references: [id], onDelete: Restrict)
+  rekomendasiBaru RekomendasiMcu? @relation("RekomendasiDariHasilFu")
+
+  @@index([followUpId])
+  @@index([statusReview])
+  @@index([retensiHapusAt])
+  @@map("hasil_follow_up")
+}
+
+// --------------------------------------------------
+// INDUKSI ULANG (didaftarkan Admin Dept, dilaksanakan SHE)
+// --------------------------------------------------
+
+model InduksiUlang {
+  id                 Int                @id @default(autoincrement())
+  karyawanId         Int                @map("karyawan_id")
+  /// Null untuk induksi ulang tambahan (tanpa MCU baru, mis. setelah MCU Khusus/cuti panjang).
+  rekomendasiPemicId Int?               @unique @map("rekomendasi_pemicu_id")
+  departemenId       Int                @map("departemen_id")
+  /// Induksi ulang tambahan didaftarkan Admin HC tanpa rekomendasi FIT; tidak mengubah masa berlaku MCU.
+  tambahan           Boolean            @default(false)
+  alasanTambahan     String?            @map("alasan_tambahan") @db.Text
+  tanggalDaftar      DateTime           @default(now()) @map("tanggal_daftar")
+  tanggalPelaksanaan DateTime?          @map("tanggal_pelaksanaan") @db.Date
+  status             StatusInduksiUlang @default(MENUNGGU)
+  sheId              Int?               @map("she_id")
+  catatan            String?            @db.Text
+  /// Lampiran pengajuan dari Admin Dept (opsional).
+  fileLampiran       String?            @map("file_lampiran")
+  /// Lampiran tambahan tanpa batas jumlah; kolom file_lampiran tetap untuk kompatibilitas data lama.
+  fileLampiranTambahan String[]          @default([]) @map("file_lampiran_tambahan")
+  /// Label lampiran, sejajar dengan [file_lampiran, ...file_lampiran_tambahan] untuk data baru.
+  fileLampiranKeterangan String[]         @default([]) @map("file_lampiran_keterangan")
+  /// Bukti pelaksanaan induksi (absensi/foto) dari Admin Dept.
+  fileBukti          String?            @map("file_bukti")
+  /// Bukti tambahan tanpa batas jumlah; kolom file_bukti tetap untuk kompatibilitas data lama.
+  fileBuktiTambahan   String[]           @default([]) @map("file_bukti_tambahan")
+  buktiDiunggahAt    DateTime?          @map("bukti_diunggah_at")
+  /// Alasan penolakan terakhir dari SHE (jadwal atau bukti).
+  alasanTolak        String?            @map("alasan_tolak") @db.Text
+  jadwalDisetujuiAt  DateTime?          @map("jadwal_disetujui_at")
+  selesaiAt          DateTime?          @map("selesai_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  karyawan         Karyawan       @relation(fields: [karyawanId], references: [id], onDelete: Cascade)
+  rekomendasiPemic RekomendasiMcu? @relation(fields: [rekomendasiPemicId], references: [id], onDelete: Cascade)
+  departemen       Departemen     @relation(fields: [departemenId], references: [id], onDelete: Restrict)
+  she              User?          @relation("PicSheInduksi", fields: [sheId], references: [id], onDelete: SetNull)
+
+  @@index([karyawanId])
+  @@index([status])
+  @@index([tanggalDaftar])
+  @@map("induksi_ulang")
+}
+
+/// Lampiran identitas MCU milik karyawan (mis. SIM); jumlah file tidak dibatasi.
+model McuDokumenKaryawan {
+  id             Int      @id @default(autoincrement())
+  karyawanId     Int      @map("karyawan_id")
+  jenis          String   @default("SIM") @db.VarChar(30)
+  path           String
+  namaFileAsli   String?  @map("nama_file_asli")
+  diunggahOlehId Int      @map("diunggah_oleh_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  karyawan       Karyawan @relation(fields: [karyawanId], references: [id], onDelete: Cascade)
+
+  @@index([karyawanId, jenis, createdAt])
+  @@map("mcu_dokumen_karyawan")
+}
+
+// --------------------------------------------------
+// LOG AKSES FILE MEDIS MCU
+// Siapa membuka file medis (hasil MCU, hasil FU, surat rujukan) milik
+// karyawan siapa dan kapan. Hanya bisa dilihat HC, Admin, dan Dokter.
+// Nama disalin (bukan relasi) supaya log tetap utuh walau akun/karyawan dihapus.
+// --------------------------------------------------
+model LogAksesFileMcu {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  namaUser     String   @map("nama_user")
+  roleUser     String   @map("role_user")
+  /// HASIL_MCU | HASIL_FU | SURAT_RUJUKAN
+  jenisFile    String   @map("jenis_file")
+  refId        Int      @map("ref_id")
+  karyawanId   Int?     @map("karyawan_id")
+  namaKaryawan String?  @map("nama_karyawan")
+  nikKaryawan  String?  @map("nik_karyawan")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([karyawanId])
+  @@map("log_akses_file_mcu")
+}
+
+// --------------------------------------------------
+// LOG NOTIFIKASI MCU
+// --------------------------------------------------
+
+model LogNotifikasiMcu {
+  id            Int                   @id @default(autoincrement())
+  tipe          TipeNotifikasiMcu
+  refTabel      String                @map("ref_tabel")
+  refId         Int                   @map("ref_id")
+  penerimaId    Int?                  @map("penerima_id")
+  penerimaEmail String?               @map("penerima_email")
+  judul         String
+  pesan         String                @db.Text
+  kanal         KanalNotifikasi       @default(IN_APP)
+  statusKirim   StatusKirimNotifikasi @default(MENUNGGU) @map("status_kirim")
+  waktuKirim    DateTime?             @map("waktu_kirim")
+  dibacaAt      DateTime?             @map("dibaca_at")
+  keterangan    String?               @db.Text
+  createdAt     DateTime              @default(now()) @map("created_at")
+
+  penerima User? @relation("PenerimaNotifikasiMcu", fields: [penerimaId], references: [id], onDelete: Cascade)
+
+  @@index([tipe])
+  @@index([penerimaId])
+  @@index([statusKirim])
+  @@index([refTabel, refId])
+  @@index([createdAt])
+  @@map("log_notifikasi_mcu")
+}
+
+// ==================================================
+// HELPDESK CENTER (Comben & Benefit)
+// ==================================================
+
+enum StatusTiketHelpdesk {
+  TERBUKA
+  DIPROSES
+  SELESAI
+}
+
+model TiketHelpdesk {
+  id                  Int                 @id @default(autoincrement())
+  nomorTiket          String              @unique @map("nomor_tiket")
+  sequenceNumber      Int                 @unique @map("sequence_number")
+  kategori            String
+  subKategori         String              @map("sub_kategori")
+  masalah             String?
+  deskripsi           String              @db.Text
+  lampiran            String?
+  namaFileAsli        String?             @map("nama_file_asli")
+  status              StatusTiketHelpdesk @default(TERBUKA)
+  level               String?
+  catatanPenyelesaian String?             @map("catatan_penyelesaian") @db.Text
+  pembuatId           Int                 @map("pembuat_id")
+  picId               Int?                @map("pic_id")
+  dibuatPada          DateTime            @default(now()) @map("dibuat_pada")
+  diprosesPada        DateTime?           @map("diproses_pada")
+  selesaiPada         DateTime?           @map("selesai_pada")
+
+  pembuat User  @relation("PembuatTiketHelpdesk", fields: [pembuatId], references: [id], onDelete: Restrict)
+  pic     User? @relation("PicTiketHelpdesk", fields: [picId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([dibuatPada])
+  @@map("tiket_helpdesk")
+}
+
+// ==================================================
+// SURAT TUGAS DINAS (R & D)
+// ==================================================
+
+enum StatusSuratTugas {
+  MENUNGGU_SH
+  MENUNGGU_PJO
+  DISETUJUI
+  DITOLAK
+}
+
+enum JenisPelaksanaanTugas {
+  ONLINE
+  OFFLINE
+}
+
+model SuratTugasDinas {
+  id                       Int                   @id @default(autoincrement())
+  nomor                    String
+  denganAkomodasi          Boolean               @default(false) @map("dengan_akomodasi")
+  jenisPelaksanaan         JenisPelaksanaanTugas @default(OFFLINE) @map("jenis_pelaksanaan")
+  suratTugasAsalId         Int?                  @map("surat_tugas_asal_id")
+  tujuanLokasi             String                @map("tujuan_lokasi")
+  tanggalMulai             DateTime              @map("tanggal_mulai") @db.Date
+  tanggalSelesai           DateTime              @map("tanggal_selesai") @db.Date
+  keteranganTugas          String                @map("keterangan_tugas") @db.Text
+  penginapanHotel          String?               @map("penginapan_hotel")
+  bantuanTransportasi      String?               @map("bantuan_transportasi") @db.Text
+  rutePerjalanan           String?               @map("rute_perjalanan") @db.Text
+  uangPerjalananNominal    Int?                  @map("uang_perjalanan_nominal")
+  uangPerjalananKeterangan String?               @map("uang_perjalanan_keterangan") @db.Text
+  akomodasiNominal         Int?                  @map("akomodasi_nominal")
+  akomodasiKeterangan      String?               @map("akomodasi_keterangan") @db.Text
+  laundryNominal           Int?                  @map("laundry_nominal")
+  laundryKeterangan        String?               @map("laundry_keterangan") @db.Text
+  jumlahAkomodasi          Int                   @default(0) @map("jumlah_akomodasi")
+  status                   StatusSuratTugas      @default(MENUNGGU_SH)
+  filePdf                  String?               @map("file_pdf")
+  dibuatOlehId             Int                   @map("dibuat_oleh_id")
+  disetujuiShOlehId        Int?                  @map("disetujui_sh_oleh_id")
+  disetujuiShPada          DateTime?             @map("disetujui_sh_pada")
+  disetujuiPjoOlehId       Int?                  @map("disetujui_pjo_oleh_id")
+  disetujuiPjoPada         DateTime?             @map("disetujui_pjo_pada")
+  alasanTolak              String?               @map("alasan_tolak") @db.Text
+  ditolakOlehId            Int?                  @map("ditolak_oleh_id")
+  ditolakPada              DateTime?             @map("ditolak_pada")
+  createdAt                DateTime              @default(now()) @map("created_at")
+  updatedAt                DateTime              @updatedAt @map("updated_at")
+
+  dibuatOleh        User                 @relation("PembuatSuratTugas", fields: [dibuatOlehId], references: [id], onDelete: Restrict)
+  disetujuiShOleh   User?                @relation("PenyetujuShSuratTugas", fields: [disetujuiShOlehId], references: [id], onDelete: SetNull)
+  disetujuiPjoOleh  User?                @relation("PenyetujuPjoSuratTugas", fields: [disetujuiPjoOlehId], references: [id], onDelete: SetNull)
+  ditolakOleh       User?                @relation("PenolakSuratTugas", fields: [ditolakOlehId], references: [id], onDelete: SetNull)
+  suratTugasAsal    SuratTugasDinas?     @relation("AsalStdAkomodasi", fields: [suratTugasAsalId], references: [id], onDelete: Restrict)
+  stdAkomodasi      SuratTugasDinas[]    @relation("AsalStdAkomodasi")
+  karyawan          SuratTugasKaryawan[]
+  pengajuanOtomatis Pengajuan[]
+
+  @@unique([nomor, denganAkomodasi])
+  @@index([status])
+  @@index([dibuatOlehId])
+  @@index([suratTugasAsalId])
+  @@map("surat_tugas_dinas")
+}
+
+model SuratTugasKaryawan {
+  id                        Int       @id @default(autoincrement())
+  suratTugasId              Int       @map("surat_tugas_id")
+  urutan                    Int
+  nrp                       String
+  nama                      String
+  departemen                String
+  jabatan                   String
+  uangPerjalananNominal     Int?      @map("uang_perjalanan_nominal")
+  uangPerjalananKeterangan  String?   @map("uang_perjalanan_keterangan") @db.Text
+  akomodasiNominal          Int?      @map("akomodasi_nominal")
+  akomodasiKeterangan       String?   @map("akomodasi_keterangan") @db.Text
+  laundryNominal            Int?      @map("laundry_nominal")
+  laundryKeterangan         String?   @map("laundry_keterangan") @db.Text
+  frekuensiMakan            Int?      @map("frekuensi_makan")
+  ruteTransportasiLokal     String?   @map("rute_transportasi_lokal") @db.Text
+  advanceDikonfirmasiPada   DateTime? @map("advance_dikonfirmasi_pada")
+  advanceDikonfirmasiOlehId Int?      @map("advance_dikonfirmasi_oleh_id")
+  advancePembuatNama        String?   @map("advance_pembuat_nama")
+  advanceShNama             String?   @map("advance_sh_nama")
+  advanceShJabatan          String?   @map("advance_sh_jabatan")
+  advanceFilePdf            String?   @map("advance_file_pdf")
+
+  suratTugas              SuratTugasDinas @relation(fields: [suratTugasId], references: [id], onDelete: Cascade)
+  advanceDikonfirmasiOleh User?           @relation("KonfirmasiAdvanceStdKaryawan", fields: [advanceDikonfirmasiOlehId], references: [id], onDelete: SetNull)
+
+  @@index([suratTugasId])
+  @@index([advanceDikonfirmasiOlehId])
+  @@map("surat_tugas_karyawan")
+}
+
+// ==================================================
+// DATABASE ANAK MAGANG + SURAT BALASAN / PENOLAKAN (R & D)
+// ==================================================
+
+enum StatusAnakMagang {
+  AKTIF
+  NONAKTIF
+}
+
+model AnakMagang {
+  id                 Int              @id @default(autoincrement())
+  nrp                String?
+  nama               String
+  gender             String?
+  universitas        String?
+  jurusan            String?
+  maritalStatus      String?          @map("marital_status")
+  agama              String?
+  departemen         String?
+  jabatan            String?
+  posisi             String?
+  tempatLahir        String?          @map("tempat_lahir")
+  tanggalLahir       DateTime?        @map("tanggal_lahir") @db.Date
+  pendidikan         String?
+  tanggalMulai       DateTime?        @map("tanggal_mulai") @db.Date
+  tanggalSelesai     DateTime?        @map("tanggal_selesai") @db.Date
+  email              String?
+  noHp               String?          @map("no_hp")
+  noKtp              String?          @map("no_ktp")
+  npwp               String?
+  nomorRekening      String?          @map("nomor_rekening")
+  bank               String?
+  namaRekening       String?          @map("nama_rekening")
+  alamat             String?          @db.Text
+  site               String?
+  golonganDarah      String?          @map("golongan_darah")
+  bpjsTk             String?          @map("bpjs_tk")
+  bpjsKesehatan      String?          @map("bpjs_kesehatan")
+  tanggalMcu         DateTime?        @map("tanggal_mcu") @db.Date
+  tanggalPemeriksaan DateTime?        @map("tanggal_pemeriksaan") @db.Date
+  tanggalInduksi     DateTime?        @map("tanggal_induksi") @db.Date
+  ukuranBaju         String?          @map("ukuran_baju")
+  ukuranCelana       String?          @map("ukuran_celana")
+  ukuranSepatu       String?          @map("ukuran_sepatu")
+  noKk               String?          @map("no_kk")
+  rekomendasi        String?
+  atasanLangsung     String?          @map("atasan_langsung")
+  status             StatusAnakMagang @default(AKTIF)
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  suratBalasanBaris SuratBalasanMagangBaris[]
+  suratPenolakan    SuratPenolakanMagang[]
+
+  @@index([status])
+  @@map("anak_magang")
+}
+
+model SuratBalasanMagang {
+  id                Int      @id @default(autoincrement())
+  nomor             String   @unique
+  nomorUrut         Int      @map("nomor_urut")
+  tahunTerbit       Int      @map("tahun_terbit")
+  nomorSuratMasuk   String?  @map("nomor_surat_masuk")
+  perihalSuratMasuk String?  @map("perihal_surat_masuk")
+  tujuanJurusan     String   @map("tujuan_jurusan")
+  kotaTujuan        String   @map("kota_tujuan")
+  filePdf           String?  @map("file_pdf")
+  dibuatOlehId      Int      @map("dibuat_oleh_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  dibuatOleh User                      @relation("PembuatSuratBalasanMagang", fields: [dibuatOlehId], references: [id], onDelete: Restrict)
+  baris      SuratBalasanMagangBaris[]
+
+  @@index([tahunTerbit])
+  @@map("surat_balasan_magang")
+}
+
+model SuratBalasanMagangBaris {
+  id               Int      @id @default(autoincrement())
+  suratId          Int      @map("surat_id")
+  anakMagangId     Int      @map("anak_magang_id")
+  urutan           Int
+  nama             String
+  nrp              String
+  jurusan          String
+  departemenTujuan String   @map("departemen_tujuan")
+  tanggalMulai     DateTime @map("tanggal_mulai") @db.Date
+  tanggalSelesai   DateTime @map("tanggal_selesai") @db.Date
+
+  surat      SuratBalasanMagang @relation(fields: [suratId], references: [id], onDelete: Cascade)
+  anakMagang AnakMagang         @relation(fields: [anakMagangId], references: [id], onDelete: Restrict)
+
+  @@index([suratId])
+  @@map("surat_balasan_magang_baris")
+}
+
+model SuratPenolakanMagang {
+  id              Int      @id @default(autoincrement())
+  nomor           String   @unique
+  nomorUrut       Int      @map("nomor_urut")
+  tahunTerbit     Int      @map("tahun_terbit")
+  anakMagangId    Int      @map("anak_magang_id")
+  nama            String
+  sapaan          String
+  alasanPenolakan String   @map("alasan_penolakan") @db.Text
+  filePdf         String?  @map("file_pdf")
+  dibuatOlehId    Int      @map("dibuat_oleh_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  anakMagang AnakMagang @relation(fields: [anakMagangId], references: [id], onDelete: Restrict)
+  dibuatOleh User       @relation("PembuatSuratPenolakanMagang", fields: [dibuatOlehId], references: [id], onDelete: Restrict)
+
+  @@index([tahunTerbit])
+  @@map("surat_penolakan_magang")
+}
+
+// ==================================================
+// E-PROM: TENDER, KONTRAK & PROJECT AREA (CIVIL PROJECT)
+// Digitalisasi Tender, Kontrak, Project Area, Meeting Progress,
+// Dokumen, Financial Monitoring & Project Closing untuk proyek Civil Infras.
+// Referensi alur: alur-workflow-tender-kontrak-project-area.md
+//
+// Catatan implementasi fase ini: seluruh tabel di bawah dibuat sekaligus
+// agar struktur data lengkap sesuai ERD, tapi hanya modul Vendor, Tender
+// dan Kontrak yang punya backend/frontend aktif pada fase ini. Modul
+// Project Area, Meeting Progress, Dokumen, Financial & Project Closing
+// baru berupa tabel kosong, menyusul di sesi pengembangan berikutnya.
+// ==================================================
+
+enum StatusLegalitasVendor {
+  BELUM_LENGKAP
+  LENGKAP
+}
+
+enum StatusTender {
+  PERSIAPAN
+  UNDANGAN_TERKIRIM
+  EVALUASI_SPH
+  SELESAI
+}
+
+enum JenisTender {
+  VENDOR
+  INTERNAL
+}
+
+enum ScopeDocumentFolder {
+  TENDER_DOKUMEN
+  LEGALITAS_VENDOR
+}
+
+enum TipeFileEprom {
+  PDF
+  RAB
+  CAD
+  FOTO
+}
+
+enum EngineerDocumentType {
+  SHOP_DRAWING
+  MATERIAL_APPROVAL
+  METODE_PEKERJAAN
+  SERTIFIKASI_PEKERJAAN
+  DAFTAR_PERALATAN
+  KOMISIONING_ALAT_BERAT
+  CHECKLIST_TAHAPAN
+  OPNAME_PEKERJAAN
+}
+
+/**
+ * Status approve/reject Owner atas submission Vendor di Project Area (bagian 3.1 dokumen alur).
+ */
+enum StatusApprovalEprom {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TipeLinkMeeting {
+  MINGGUAN
+  BULANAN
+}
+
+enum TipeDokumenSurat {
+  SURAT_TEGURAN
+  SURAT_PERINGATAN
+  COACHING_COUNSELING
+  MEMO
+}
+
+// --------------------------------------------------
+// VENDOR
+// --------------------------------------------------
+
+model Vendor {
+  id              Int                   @id @default(autoincrement())
+  namaVendor      String                @map("nama_vendor")
+  email           String?
+  noTelepon       String?               @map("no_telepon")
+  /**
+   * Vendor non-aktif tidak muncul di pilihan Undangan Tender.
+   */
+  statusAktif     Boolean               @default(true) @map("status_aktif")
+  menuNonaktif    String[]              @default([]) @map("menu_nonaktif")
+  /**
+   * Vendor bayangan untuk tender Internal (dibuat otomatis); tidak muncul di
+   * pilihan Undangan Tender, tidak punya akun login.
+   */
+  internal        Boolean               @default(false)
+  legalitasStatus StatusLegalitasVendor @default(BELUM_LENGKAP) @map("legalitas_status")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  users           User[]
+  undanganTender  TenderUndangan[]
+  sph             TenderSPH[]
+  kontrak         Kontrak[]
+  documentFolders DocumentFolder[]
+  evaluasiVendor  EvaluasiVendor[]
+  evaluasiPenilai EvaluasiVendorPenilai[]
+
+  @@map("eprom_vendors")
+}
+
+// --------------------------------------------------
+// TENDER
+// --------------------------------------------------
+
+model TenderProcess {
+  id             Int          @id @default(autoincrement())
+  namaTender     String       @map("nama_tender")
+  status         StatusTender @default(PERSIAPAN)
+  jenisTender    JenisTender  @default(VENDOR) @map("jenis_tender")
+  internalAktif  Boolean      @default(true) @map("internal_aktif")
+  tanggalMulai   DateTime?    @map("tanggal_mulai") @db.Date
+  tanggalSelesai DateTime?    @map("tanggal_selesai") @db.Date
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  evaluasiConfig Json?        @map("evaluasi_config")
+
+  documentFolders DocumentFolder[]
+  undangan        TenderUndangan[]
+  sph             TenderSPH[]
+  evaluasiVendor  EvaluasiVendor[]
+  evaluasiPenilai EvaluasiVendorPenilai[]
+  kontrak         Kontrak?
+
+  @@map("eprom_tender_process")
+}
+
+/**
+ * Evaluasi vendor — satu baris per (tender, vendor), gabungan 2 penilaian:
+ * 1) Eksternal — 7 kategori tetap, tiap kategori diisi kode 1-4 yang
+ * dipetakan ke bobot % (lihat KODE_EVALUASI_VENDOR di
+ * eprom-evaluasi-vendor.service.ts). Nilai Avg dihitung on-the-fly.
+ * 2) Teknis — 5 kriteria berbobot tetap (Teknikal 25%, Schedule 20%, Harga
+ * Penawaran 20%, SHE 20%, Legalitas Perusahaan 15%), sebagian kriteria
+ * punya sub-item (input skor bebas/desimal). Nilai & Round dihitung
+ * on-the-fly, lihat BOBOT_KRITERIA_TEKNIS di service yang sama.
+ * Keduanya jadi pertimbangan Owner (bersama SPH) untuk memilih pemenang
+ * tender secara manual di tab "Klasifikasi & Evaluasi".
+ */
+model EvaluasiVendor {
+  id               Int  @id @default(autoincrement())
+  tenderId         Int  @map("tender_id")
+  vendorId         Int  @map("vendor_id")
+  bumdesKode       Int? @map("bumdes_kode")
+  bupatiDprKode    Int? @map("bupati_dpr_kode")
+  lingkunganKode   Int? @map("lingkungan_kode")
+  pekerjaLokalKode Int? @map("pekerja_lokal_kode")
+  kepolisianKode   Int? @map("kepolisian_kode")
+  dlhKode          Int? @map("dlh_kode")
+  dpuprKode        Int? @map("dpupr_kode")
+
+  teknikalMetode      Decimal? @map("teknikal_metode") @db.Decimal(4, 2)
+  teknikalAlatKerja   Decimal? @map("teknikal_alat_kerja") @db.Decimal(4, 2)
+  teknikalSpesifikasi Decimal? @map("teknikal_spesifikasi") @db.Decimal(4, 2)
+  teknikalPengalaman  Decimal? @map("teknikal_pengalaman") @db.Decimal(4, 2)
+  teknikalKomunikatif Decimal? @map("teknikal_komunikatif") @db.Decimal(4, 2)
+  scheduleSkor        Decimal? @map("schedule_skor") @db.Decimal(4, 2)
+  hargaKetepatanWaktu Decimal? @map("harga_ketepatan_waktu") @db.Decimal(4, 2)
+  hargaNegosiasi      Decimal? @map("harga_negosiasi") @db.Decimal(4, 2)
+  sheSkor             Decimal? @map("she_skor") @db.Decimal(4, 2)
+  legalitasSkor       Decimal? @map("legalitas_skor") @db.Decimal(4, 2)
+  evaluasiData        Json?    @map("evaluasi_data")
+  dokumenAdminFiles   String[] @default([]) @map("dokumen_admin_files")
+  dokumenHseFiles     String[] @default([]) @map("dokumen_hse_files")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tender TenderProcess @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  vendor Vendor        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([tenderId, vendorId])
+  @@map("eprom_evaluasi_vendor")
+}
+
+/// Nilai subjektif C dan D milik masing-masing evaluator. Data objektif tender
+/// (SPH, durasi, respons, manpower, serta dokumen) tetap di EvaluasiVendor.
+model EvaluasiVendorPenilai {
+  id              Int       @id @default(autoincrement())
+  tenderId        Int       @map("tender_id")
+  vendorId        Int       @map("vendor_id")
+  userId          Int       @map("user_id")
+  data            Json      @default("{}")
+  status          String    @default("DRAFT")
+  namaSnapshot    String    @map("nama_snapshot")
+  jabatanSnapshot String?   @map("jabatan_snapshot")
+  finalizedAt     DateTime? @map("finalized_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  tender TenderProcess @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  vendor Vendor        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  user   User          @relation("EvaluasiVendorPenilaiUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenderId, vendorId, userId])
+  @@index([tenderId, status])
+  @@map("eprom_evaluasi_vendor_penilai")
+}
+
+model TenderUndangan {
+  id           Int       @id @default(autoincrement())
+  tenderId     Int       @map("tender_id")
+  vendorId     Int       @map("vendor_id")
+  fileUndangan String?   @map("file_undangan")
+  tanggalKirim DateTime? @map("tanggal_kirim")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  tender TenderProcess @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  vendor Vendor        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  pesan  TenderPesan[]
+
+  @@unique([tenderId, vendorId])
+  @@map("eprom_tender_undangan")
+}
+
+// --------------------------------------------------
+// CHAT UNDANGAN TENDER (email vendor <-> chat real-time staff)
+// Vendor tetap balas lewat email biasa — balasannya masuk lewat webhook
+// Mailgun (arah MASUK). Staff balas dari web, dikirim keluar sebagai
+// email ke vendor lewat Mailgun (arah KELUAR). Satu TenderUndangan =
+// satu "ruang chat" per vendor per tender.
+// --------------------------------------------------
+
+enum ArahPesanTenderChat {
+  KELUAR
+  MASUK
+}
+
+model TenderPesan {
+  id         Int                 @id @default(autoincrement())
+  undanganId Int                 @map("undangan_id")
+  arah       ArahPesanTenderChat
+  isiPesan   String              @map("isi_pesan") @db.Text
+  pengirimId Int?                @map("pengirim_id")
+  messageId  String?             @map("message_id")
+  inReplyTo  String?             @map("in_reply_to")
+  createdAt  DateTime            @default(now()) @map("created_at")
+
+  undangan TenderUndangan    @relation(fields: [undanganId], references: [id], onDelete: Cascade)
+  pengirim User?             @relation(fields: [pengirimId], references: [id], onDelete: SetNull)
+  lampiran TenderPesanFile[]
+
+  @@index([undanganId])
+  @@map("eprom_tender_pesan")
+}
+
+model TenderPesanFile {
+  id        Int      @id @default(autoincrement())
+  pesanId   Int      @map("pesan_id")
+  namaFile  String   @map("nama_file")
+  urlFile   String   @map("url_file")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  pesan TenderPesan @relation(fields: [pesanId], references: [id], onDelete: Cascade)
+
+  @@map("eprom_tender_pesan_file")
+}
+
+model TenderSPH {
+  id             Int      @id @default(autoincrement())
+  tenderId       Int      @map("tender_id")
+  vendorId       Int      @map("vendor_id")
+  roundKe        Int      @map("round_ke")
+  fileSph        String?  @map("file_sph")
+  fileSphFiles   String[] @default([]) @map("file_sph_files")
+  hargaPenawaran Decimal? @map("harga_penawaran") @db.Decimal(18, 2)
+  isFinal        Boolean  @default(false) @map("is_final")
+  statusPemenang Boolean  @default(false) @map("status_pemenang")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  tender TenderProcess @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  vendor Vendor        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@unique([tenderId, vendorId, roundKe])
+  @@map("eprom_tender_sph")
+}
+
+// --------------------------------------------------
+// DOKUMEN (folder/file ala Google Drive)
+// Dipakai bersama oleh Upload Dokumen Tender & Legalitas Vendor.
+// --------------------------------------------------
+
+model DocumentFolder {
+  id             Int                 @id @default(autoincrement())
+  scope          ScopeDocumentFolder
+  tenderId       Int?                @map("tender_id")
+  vendorId       Int?                @map("vendor_id")
+  namaFolder     String              @map("nama_folder")
+  parentFolderId Int?                @map("parent_folder_id")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  tender       TenderProcess?   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  vendor       Vendor?          @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  parentFolder DocumentFolder?  @relation("FolderChildren", fields: [parentFolderId], references: [id], onDelete: Cascade)
+  children     DocumentFolder[] @relation("FolderChildren")
+  files        FileUpload[]
+
+  @@index([tenderId])
+  @@index([vendorId])
+  @@index([parentFolderId])
+  @@map("eprom_document_folders")
+}
+
+model FileUpload {
+  id           Int           @id @default(autoincrement())
+  folderId     Int           @map("folder_id")
+  namaFile     String        @map("nama_file")
+  tipeFile     TipeFileEprom @map("tipe_file")
+  urlFile      String        @map("url_file")
+  uploadedById Int           @map("uploaded_by")
+  uploadedAt   DateTime      @default(now()) @map("uploaded_at")
+
+  folder     DocumentFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  uploadedBy User           @relation("EpromFileUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([folderId])
+  @@map("eprom_file_uploads")
+}
+
+// --------------------------------------------------
+// KONTRAK
+// --------------------------------------------------
+
+model Kontrak {
+  id               Int      @id @default(autoincrement())
+  tenderId         Int      @unique @map("tender_id")
+  vendorId         Int      @map("vendor_id")
+  nomorKontrak     String   @map("nomor_kontrak")
+  fileKontrak      String?  @map("file_kontrak")
+  fileKontrakFiles String[] @default([]) @map("file_kontrak_files")
+  tanggalMulai     DateTime @map("tanggal_mulai") @db.Date
+  tanggalSelesai   DateTime @map("tanggal_selesai") @db.Date
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  tender       TenderProcess         @relation(fields: [tenderId], references: [id], onDelete: Restrict)
+  vendor       Vendor                @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  project      Project[]
+  perpanjangan KontrakPerpanjangan[]
+
+  @@map("eprom_kontrak")
+}
+
+/// Perpanjangan waktu kontrak bila project belum 100% pada tanggal selesai.
+/// Batas selesai efektif = tanggalSelesaiBaru perpanjangan terakhir. Lewat
+/// dari batas itu tanpa perpanjangan lagi -> denda per hari (nilai / 1000).
+model KontrakPerpanjangan {
+  id                 Int      @id @default(autoincrement())
+  kontrakId          Int      @map("kontrak_id")
+  urutan             Int
+  tanggalSelesaiLama DateTime @map("tanggal_selesai_lama") @db.Date
+  tanggalSelesaiBaru DateTime @map("tanggal_selesai_baru") @db.Date
+  keterangan         String?
+  files              String[] @default([])
+  dibuatOlehId       Int?     @map("dibuat_oleh_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  kontrak Kontrak @relation(fields: [kontrakId], references: [id], onDelete: Cascade)
+
+  @@unique([kontrakId, urutan])
+  @@map("eprom_kontrak_perpanjangan")
+}
+
+// --------------------------------------------------
+// PROJECT AREA
+// --------------------------------------------------
+
+model Project {
+  id          Int      @id @default(autoincrement())
+  kontrakId   Int      @map("kontrak_id")
+  namaProject String   @map("nama_project")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  kontrak Kontrak @relation(fields: [kontrakId], references: [id], onDelete: Restrict)
+
+  shopDrawings              ShopDrawing[]
+  materialApprovals         MaterialApproval[]
+  metodePekerjaan           MetodePekerjaan[]
+  sertifikasiPekerjaan      SertifikasiPekerjaan[]
+  peralatanList             PeralatanList[]
+  komisioningAlatBerat      KomisioningAlatBerat[]
+  checklistKonstruksi       ChecklistKonstruksi[]
+  inspeksiAreaPekerjaan     InspeksiAreaPekerjaan[]
+  inspeksiPeralatan         InspeksiPeralatan[]
+  progressHarian            ProgressHarian[]
+  progressMingguan          ProgressMingguan[]
+  progressBulanan           ProgressBulanan[]
+  tta                       TTA[]
+  kta                       KTA[]
+  ibpr                      IBPR[]
+  jsa                       JSA[]
+  meetings                  Meeting[]
+  dokumenSurat              DokumenSurat[]
+  opnamePekerjaan           OpnamePekerjaan[]
+  asBuildDrawing            AsBuildDrawing[]
+  komisioning               Komisioning[]
+  serahTerima               SerahTerima[]
+  masaPemeliharaanChecklist MasaPemeliharaanChecklist[]
+  baSerahTerima             BASerahTerima[]
+  engineerDocumentApprovals EngineerDocumentApproval[]
+  safetyMeetingFiles        EpromSafetyMeetingFile[]
+
+  @@map("eprom_projects")
+}
+
+// -------- Engineer --------
+
+model ShopDrawing {
+  id               Int                 @id @default(autoincrement())
+  projectId        Int                 @map("project_id")
+  namaPekerjaan    String              @map("nama_pekerjaan")
+  fileUrl          String?             @map("file_url")
+  originalFileName String?             @map("original_file_name")
+  status           StatusApprovalEprom @default(PENDING)
+  komentar         String?             @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_shop_drawings")
+}
+
+model MaterialApproval {
+  id               Int                 @id @default(autoincrement())
+  projectId        Int                 @map("project_id")
+  namaMaterial     String              @map("nama_material")
+  fileUrl          String?             @map("file_url")
+  originalFileName String?             @map("original_file_name")
+  status           StatusApprovalEprom @default(PENDING)
+  komentar         String?             @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_material_approvals")
+}
+
+model MetodePekerjaan {
+  id               Int                 @id @default(autoincrement())
+  projectId        Int                 @map("project_id")
+  namaMetode       String              @map("nama_metode")
+  fileUrl          String?             @map("file_url")
+  originalFileName String?             @map("original_file_name")
+  status           StatusApprovalEprom @default(PENDING)
+  komentar         String?             @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_metode_pekerjaan")
+}
+
+model SertifikasiPekerjaan {
+  id               Int                 @id @default(autoincrement())
+  projectId        Int                 @map("project_id")
+  fileUrl          String?             @map("file_url")
+  originalFileName String?             @map("original_file_name")
+  status           StatusApprovalEprom @default(PENDING)
+  komentar         String?             @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_sertifikasi_pekerjaan")
+}
+
+model PeralatanList {
+  id               Int                 @id @default(autoincrement())
+  projectId        Int                 @map("project_id")
+  fileUrl          String?             @map("file_url")
+  originalFileName String?             @map("original_file_name")
+  status           StatusApprovalEprom @default(PENDING)
+  komentar         String?             @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_peralatan_list")
+}
+
+model KomisioningAlatBerat {
+  id               Int                 @id @default(autoincrement())
+  projectId        Int                 @map("project_id")
+  fileUrl          String?             @map("file_url")
+  originalFileName String?             @map("original_file_name")
+  status           StatusApprovalEprom @default(PENDING)
+  komentar         String?             @db.Text
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_komisioning_alat_berat")
+}
+
+model EngineerDocumentApproval {
+  id                   Int                  @id @default(autoincrement())
+  documentId           Int                  @map("document_id")
+  documentType         EngineerDocumentType @map("document_type")
+  projectId            Int                  @map("project_id")
+  approvedById         Int                  @map("approved_by")
+  approvedAt           DateTime             @default(now()) @map("approved_at")
+  adaTandaTangan       Boolean              @default(true) @map("ada_tanda_tangan")
+  signatureFile        String?              @map("signature_file")
+  signaturePage        Int?                 @map("signature_page")
+  signatureXRatio      Float?               @map("signature_x_ratio")
+  signatureYRatio      Float?               @map("signature_y_ratio")
+  signatureWidthRatio  Float?               @map("signature_width_ratio")
+  signatureHeightRatio Float?               @map("signature_height_ratio")
+  signaturePlacements  Json?                @map("signature_placements")
+  /// Coretan & teks saat approval, disimpan agar ikut dimuat lagi saat tanda tangan diedit.
+  annotations          Json?                @map("annotations")
+  textAnnotations      Json?                @map("text_annotations")
+  originalFilePath     String               @map("original_file_path")
+  sourceFilePath       String               @map("source_file_path")
+  signedFilePath       String               @map("signed_file_path")
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approvedBy User    @relation("EngineerApprovalActor", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  @@index([documentType, documentId, approvedAt])
+  @@index([projectId])
+  @@index([approvedById])
+  @@map("eprom_engineer_document_approvals")
+}
+
+enum EpromSafetyMeetingType {
+  P5M
+  SAFETY_TALK
+  FATIGUE_TEST
+  DOKPRO
+  IZIN_KERJA_KHUSUS
+}
+
+/// Draft form digital e-ProM per akun (mis. Fatigue Test), termasuk foto,
+/// supaya isian & foto tidak hilang sebelum laporan di-submit.
+model EpromFormDraft {
+  id        Int      @id @default(autoincrement())
+  projectId Int      @map("project_id")
+  jenis     String
+  userId    Int      @map("user_id")
+  formData  Json     @map("form_data")
+  /// { kategori: [path foto] } - mis. { kegiatan: [...], absensi: [...] }
+  fotoPaths Json     @default("{}") @map("foto_paths")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([projectId, jenis, userId])
+  @@map("eprom_form_draft")
+}
+
+model EpromSafetyMeetingFile {
+  id               Int                    @id @default(autoincrement())
+  projectId        Int                    @map("project_id")
+  tipe             EpromSafetyMeetingType
+  fileUrl          String                 @map("file_url")
+  originalFileName String                 @map("original_file_name")
+  uploadedById     Int                    @map("uploaded_by")
+  uploadedAt       DateTime               @default(now()) @map("uploaded_at")
+  formData         Json?                  @map("form_data")
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User    @relation("EpromSafetyMeetingUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([projectId, tipe, uploadedAt])
+  @@index([uploadedById])
+  @@map("eprom_safety_meeting_files")
+}
+
+// -------- Konstruksi --------
+
+model ChecklistKonstruksi {
+  id               Int                 @id @default(autoincrement())
+  projectId        Int                 @map("project_id")
+  namaTahap        String              @map("nama_tahap")
+  fileUrl          String?             @map("file_url")
+  originalFileName String?             @map("original_file_name")
+  status           StatusApprovalEprom @default(PENDING)
+  komentar         String?             @db.Text
+  formData         Json?               @map("form_data")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_checklist_konstruksi")
+}
+
+/**
+ * Upload murni, jam buka 08:00-12:00 WITA, tanpa approve/reject (bagian 3.3 & 5.2.2).
+ */
+model InspeksiAreaPekerjaan {
+  id         Int      @id @default(autoincrement())
+  projectId  Int      @map("project_id")
+  fileUrl    String?  @map("file_url")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+  formData   Json?    @map("form_data")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("eprom_inspeksi_area_pekerjaan")
+}
+
+/**
+ * Upload murni, jam buka 08:00-10:00 WITA, tanpa approve/reject (bagian 3.3 & 5.2.6).
+ */
+model InspeksiPeralatan {
+  id         Int      @id @default(autoincrement())
+  projectId  Int      @map("project_id")
+  fileUrl    String?  @map("file_url")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+  /// Isi form digital (checklist fungsi & safety, foto, closing temuan).
+  formData   Json?    @map("form_data")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("eprom_inspeksi_peralatan")
+}
+
+model ProgressHarian {
+  id         Int      @id @default(autoincrement())
+  projectId  Int      @map("project_id")
+  tanggal    DateTime @db.Date
+  fileUrl    String?  @map("file_url")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+  formData   Json?    @map("form_data")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, tanggal])
+  @@map("eprom_progress_harian")
+}
+
+/**
+ * namaPekerjaan diketik manual oleh vendor tiap input (tanpa daftar master WBS).
+ * Deviasi (actual - planned) dihitung on-the-fly, tidak disimpan sebagai kolom fisik.
+ */
+model ProgressMingguan {
+  id            Int      @id @default(autoincrement())
+  projectId     Int      @map("project_id")
+  mingguKe      Int      @map("minggu_ke")
+  namaPekerjaan String   @map("nama_pekerjaan")
+  planned       Decimal  @map("planned_persen") @db.Decimal(5, 2)
+  actual        Decimal  @map("actual_persen") @db.Decimal(5, 2)
+  fileUrl       String?  @map("file_url")
+  uploadedAt    DateTime @default(now()) @map("uploaded_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("eprom_progress_mingguan")
+}
+
+model ProgressBulanan {
+  id         Int      @id @default(autoincrement())
+  projectId  Int      @map("project_id")
+  bulan      String
+  fileUrl    String?  @map("file_url")
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("eprom_progress_bulanan")
+}
+
+/**
+ * Tindakan Tidak Aman - persen performa dihitung on-the-fly, lihat bagian 3.4.
+ */
+model TTA {
+  id            Int      @id @default(autoincrement())
+  projectId     Int      @map("project_id")
+  bulan         String
+  fileUrl       String?  @map("file_url")
+  formData      Json?    @map("form_data")
+  tanggalUpload DateTime @default(now()) @map("tanggal_upload")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, bulan])
+  @@map("eprom_tta")
+}
+
+/**
+ * Kondisi Tidak Aman - persen performa dihitung on-the-fly, lihat bagian 3.4.
+ */
+model KTA {
+  id            Int      @id @default(autoincrement())
+  projectId     Int      @map("project_id")
+  bulan         String
+  fileUrl       String?  @map("file_url")
+  formData      Json?    @map("form_data")
+  tanggalUpload DateTime @default(now()) @map("tanggal_upload")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, bulan])
+  @@map("eprom_kta")
+}
+
+model IBPR {
+  id        Int                 @id @default(autoincrement())
+  projectId Int                 @map("project_id")
+  fileUrl   String?             @map("file_url")
+  status    StatusApprovalEprom @default(PENDING)
+  komentar  String?             @db.Text
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_ibpr")
+}
+
+model JSA {
+  id            Int                 @id @default(autoincrement())
+  projectId     Int                 @map("project_id")
+  namaPekerjaan String              @map("nama_pekerjaan")
+  fileUrl       String?             @map("file_url")
+  status        StatusApprovalEprom @default(PENDING)
+  komentar      String?             @db.Text
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sosialisasi SosialisasiJSA?
+
+  @@index([projectId, status])
+  @@map("eprom_jsa")
+}
+
+/**
+ * Relasi 1:1 ketat dengan JSA, lihat bagian 3.5.
+ */
+model SosialisasiJSA {
+  id        Int       @id @default(autoincrement())
+  jsaId     Int       @unique @map("jsa_id")
+  fileUrl   String?   @map("file_url")
+  fileUrls  String[]  @default([]) @map("file_urls")
+  tanggal   DateTime?
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  jsa JSA @relation(fields: [jsaId], references: [id], onDelete: Cascade)
+
+  @@map("eprom_sosialisasi_jsa")
+}
+
+// -------- Meeting Progress --------
+
+model Meeting {
+  id             Int             @id @default(autoincrement())
+  projectId      Int             @map("project_id")
+  tipeLink       TipeLinkMeeting @map("tipe_link")
+  refProgressId  Int?            @map("ref_progress_id")
+  tanggalMeeting DateTime?       @map("tanggal_meeting") @db.Date
+  createdAt      DateTime        @default(now()) @map("created_at")
+
+  project     Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dokumentasi DokumentasiMeeting[]
+  mom         MOM[]
+
+  @@index([projectId])
+  @@map("eprom_meetings")
+}
+
+model DokumentasiMeeting {
+  id        Int      @id @default(autoincrement())
+  meetingId Int      @map("meeting_id")
+  fileFoto  String?  @map("file_foto")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+  @@map("eprom_dokumentasi_meeting")
+}
+
+/**
+ * hariTerlambat dibekukan saat statusClose = true, lihat bagian 5.3.3.
+ */
+model MOM {
+  id                 Int       @id @default(autoincrement())
+  meetingId          Int       @map("meeting_id")
+  pica               String    @db.Text
+  dueDate            DateTime  @map("due_date") @db.Date
+  pic                String
+  statusClose        Boolean   @default(false) @map("status_close")
+  tglClose           DateTime? @map("tgl_close") @db.Date
+  fileFotoClose      String?   @map("file_foto_close")
+  fileFotoCloseFiles String[]  @default([]) @map("file_foto_close_files")
+  hariTerlambat      Int?      @map("hari_terlambat")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+  @@map("eprom_mom")
+}
+
+// -------- Dokumen --------
+
+model DokumenSurat {
+  id        Int              @id @default(autoincrement())
+  projectId Int              @map("project_id")
+  tipe      TipeDokumenSurat
+  fileUrl   String?          @map("file_url")
+  tanggal   DateTime?        @db.Date
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, tipe])
+  @@map("eprom_dokumen_surat")
+}
+
+// -------- Financial & Monitoring --------
+
+model OpnamePekerjaan {
+  id             Int                 @id @default(autoincrement())
+  projectId      Int                 @map("project_id")
+  progressPersen Decimal             @map("progress_persen") @db.Decimal(5, 2)
+  fileUrl        String?             @map("file_url")
+  status         StatusApprovalEprom @default(PENDING)
+  komentar       String?             @db.Text
+  revisionRootId Int?                @map("revision_root_id")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@index([revisionRootId])
+  @@map("eprom_opname_pekerjaan")
+}
+
+// -------- Project Closing --------
+
+model AsBuildDrawing {
+  id        Int                 @id @default(autoincrement())
+  projectId Int                 @map("project_id")
+  fileUrl   String?             @map("file_url")
+  status    StatusApprovalEprom @default(PENDING)
+  komentar  String?             @db.Text
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_as_build_drawing")
+}
+
+model Komisioning {
+  id        Int                 @id @default(autoincrement())
+  projectId Int                 @map("project_id")
+  fileUrl   String?             @map("file_url")
+  status    StatusApprovalEprom @default(PENDING)
+  komentar  String?             @db.Text
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_komisioning")
+}
+
+model SerahTerima {
+  id        Int                 @id @default(autoincrement())
+  projectId Int                 @map("project_id")
+  fileUrl   String?             @map("file_url")
+  status    StatusApprovalEprom @default(PENDING)
+  komentar  String?             @db.Text
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_serah_terima")
+}
+
+model MasaPemeliharaanChecklist {
+  id        Int                 @id @default(autoincrement())
+  projectId Int                 @map("project_id")
+  fileUrl   String?             @map("file_url")
+  status    StatusApprovalEprom @default(PENDING)
+  komentar  String?             @db.Text
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_masa_pemeliharaan_checklist")
+}
+
+model BASerahTerima {
+  id        Int                 @id @default(autoincrement())
+  projectId Int                 @map("project_id")
+  fileUrl   String?             @map("file_url")
+  status    StatusApprovalEprom @default(PENDING)
+  komentar  String?             @db.Text
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("eprom_ba_serah_terima")
+}
+
+// ==================================================
+// TRANSPORT ▸ TIKET & TRAVEL
+// Tiket cuti karyawan (dikirim admin GA, diunduh karyawan sendiri) dan
+// jadwal Travel/shuttle (checkin/checkout karyawan + driver, rating).
+// ==================================================
+
+model Driver {
+  id          Int      @id @default(autoincrement())
+  nama        String
+  noTelepon   String?  @map("no_telepon")
+  statusAktif Boolean  @default(true) @map("status_aktif")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users        User[]
+  travelJadwal TravelJadwal[]
+
+  @@map("transport_driver")
+}
+
+enum JenisTiket {
+  PULANG_PERGI
+  BERANGKAT_SAJA
+  PULANG_SAJA
+}
+
+model TransportTiket {
+  id             Int        @id @default(autoincrement())
+  karyawanId     Int        @map("karyawan_id")
+  jenisTiket     JenisTiket @default(PULANG_PERGI) @map("jenis_tiket")
+  tanggalMulai   DateTime?  @map("tanggal_mulai") @db.Date
+  jamMulai       String?    @map("jam_mulai")
+  tanggalSelesai DateTime?  @map("tanggal_selesai") @db.Date
+  jamSelesai     String?    @map("jam_selesai")
+  keterangan     String?    @db.Text
+  createdBy      Int        @map("created_by")
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  karyawan Karyawan             @relation(fields: [karyawanId], references: [id], onDelete: Cascade)
+  pengirim User                 @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  files    TransportTiketFile[]
+
+  @@index([karyawanId])
+  @@map("transport_tiket")
+}
+
+model TransportTiketFile {
+  id        Int      @id @default(autoincrement())
+  tiketId   Int      @map("tiket_id")
+  fileUrl   String   @map("file_url")
+  namaFile  String   @map("nama_file")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tiket TransportTiket @relation(fields: [tiketId], references: [id], onDelete: Cascade)
+
+  @@index([tiketId])
+  @@map("transport_tiket_file")
+}
+
+/**
+ * Rekap billing tiket - upload ZIP invoice, digabung jadi 1 PDF grid,
+ * lalu (opsional, belakangan) dihitung rekonsiliasinya di modul Rekapan:
+ * Sub Total (otomatis dijumlah dari Grand Total tiap invoice) dikurangi
+ * PPN 11% & PPH 23, dibandingkan dengan Grand Total dari tagihan vendor.
+ */
+model TiketBilling {
+  id               Int       @id @default(autoincrement())
+  namaRekapan      String    @map("nama_rekapan")
+  bulan            Int
+  tahun            Int
+  namaFileZip      String    @map("nama_file_zip")
+  jumlahInvoice    Int       @map("jumlah_invoice")
+  subTotal         Int       @map("sub_total")
+  /// Peringatan saat membaca ZIP (Sub Total tidak terbaca, nomor invoice dobel, dll).
+  peringatanBaca   String[]  @default([]) @map("peringatan_baca")
+  /// Rincian per invoice yang terbaca: [{ nomor, file, halaman, jumlah }].
+  rincianInvoice   Json      @default("[]") @map("rincian_invoice")
+  /// Jumlah file PDF di dalam ZIP.
+  jumlahFile       Int?      @map("jumlah_file")
+  filePdf          String    @map("file_pdf")
+  ppn              Int?
+  pph23            Int?
+  grandTotalVendor Int?      @map("grand_total_vendor")
+  grandTotalHitung Int?      @map("grand_total_hitung")
+  dihitungOlehId   Int?      @map("dihitung_oleh_id")
+  dihitungPada     DateTime? @map("dihitung_pada")
+  createdBy        Int       @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  pembuat    User  @relation("PembuatTiketBilling", fields: [createdBy], references: [id], onDelete: Restrict)
+  penghitung User? @relation("PenghitungTiketBilling", fields: [dihitungOlehId], references: [id], onDelete: SetNull)
+
+  @@index([bulan, tahun])
+  @@index([createdBy])
+  @@map("tiket_billing")
+}
+
+enum StatusTravel {
+  DIJADWALKAN
+  BERJALAN
+  SELESAI
+  DIBATALKAN
+}
+
+model TravelJadwal {
+  id                    Int          @id @default(autoincrement())
+  armada                String
+  driverId              Int          @map("driver_id")
+  asal                  String?
+  tujuan                String
+  waktuBerangkatRencana DateTime     @map("waktu_berangkat_rencana")
+  status                StatusTravel @default(DIJADWALKAN)
+  catatan               String?      @db.Text
+
+  driverCheckIn     DateTime? @map("driver_check_in")
+  driverCheckInFoto String?   @map("driver_check_in_foto")
+  driverCheckOut    DateTime? @map("driver_check_out")
+  durasiMenit       Int?      @map("durasi_menit")
+
+  createdBy Int      @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  driver    Driver            @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  pengirim  User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  penumpang TravelPenumpang[]
+
+  @@index([driverId])
+  @@index([waktuBerangkatRencana])
+  @@map("transport_travel_jadwal")
+}
+
+model TravelPenumpang {
+  id            Int       @id @default(autoincrement())
+  travelId      Int       @map("travel_id")
+  karyawanId    Int       @map("karyawan_id")
+  checkInWaktu  DateTime? @map("check_in_waktu")
+  checkOutWaktu DateTime? @map("check_out_waktu")
+  ratingBintang Int?      @map("rating_bintang")
+  ratingUlasan  String?   @map("rating_ulasan") @db.Text
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  travel   TravelJadwal @relation(fields: [travelId], references: [id], onDelete: Cascade)
+  karyawan Karyawan     @relation(fields: [karyawanId], references: [id], onDelete: Cascade)
+
+  @@unique([travelId, karyawanId])
+  @@index([karyawanId])
+  @@map("transport_travel_penumpang")
+}
+
+// ==================================================
+// SELESAI: TRANSPORT ▸ TIKET & TRAVEL
+// ==================================================
+
+// ==================================================
+// GA ▸ HOUSEKEEPING INDOOR
+// Laporan kebersihan per lokasi (log biasa, tanpa approval) — foto bisa
+// banyak (puluhan) per laporan.
+// ==================================================
+
+enum LokasiHousekeepingIndoor {
+  OFFICE
+  PLANT
+  CSA_GIBSON
+  VIEW_POINT
+  CSA_MONTE_BARU
+  CSA_MONTE_BARU_SUPPORT
+}
+
+model HousekeepingIndoor {
+  id          Int                      @id @default(autoincrement())
+  lokasi      LokasiHousekeepingIndoor
+  namaPetugas String                   @map("nama_petugas")
+  createdBy   Int                      @map("created_by")
+  createdAt   DateTime                 @default(now()) @map("created_at")
+
+  pengirim User                     @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  foto     HousekeepingIndoorFoto[]
+
+  @@index([lokasi])
+  @@index([createdAt])
+  @@map("ga_housekeeping_indoor")
+}
+
+model HousekeepingIndoorFoto {
+  id        Int      @id @default(autoincrement())
+  laporanId Int      @map("laporan_id")
+  fileUrl   String   @map("file_url")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  laporan HousekeepingIndoor @relation(fields: [laporanId], references: [id], onDelete: Cascade)
+
+  @@index([laporanId])
+  @@map("ga_housekeeping_indoor_foto")
+}
+
+// ==================================================
+// SELESAI: GA ▸ HOUSEKEEPING INDOOR
+// ==================================================
+
+// ==================================================
+// CIVIL ▸ GA MEP ▸ ELECTRIC ▸ KIP (Kartu Inspeksi Peralatan)
+// Scan barcode lokasi -> kartu 3D + checklist 12 bulan per alat.
+// ==================================================
+
+enum StatusChecklistKip {
+  BELUM
+  SUDAH
+}
+
+model Kip {
+  id                 Int                      @id @default(autoincrement())
+  noKip              String                   @unique @map("no_kip")
+  jenisPeralatan     String                   @map("jenis_peralatan")
+  departemen         String
+  tahun              Int
+  lokasi             LokasiHousekeepingIndoor
+  /**
+   * Daftar parameter checklist inspeksi khusus KIP ini (ditentukan admin saat dibuat) — dipakai tiap ceklis bulanan.
+   */
+  parameterChecklist String[]                 @default([]) @map("parameter_checklist")
+  createdBy          Int                      @map("created_by")
+  createdAt          DateTime                 @default(now()) @map("created_at")
+
+  pengirim  User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  checklist KipChecklistBulan[]
+
+  @@index([lokasi])
+  @@map("civil_kip")
+}
+
+model KipChecklistBulan {
+  id              Int                @id @default(autoincrement())
+  kipId           Int                @map("kip_id")
+  bulan           Int
+  status          StatusChecklistKip @default(BELUM)
+  diperiksaOleh   Int?               @map("diperiksa_oleh")
+  tanggalPeriksa  DateTime?          @map("tanggal_periksa")
+  /**
+   * Foto dokumentasi bukti inspeksi (diambil saat ceklis).
+   */
+  fotoBukti       String?            @map("foto_bukti")
+  /**
+   * Hasil checklist parameter inspeksi (mis. 5 item standar) - array {label, checked} apa adanya saat diceklis.
+   */
+  parameterCeklis Json?              @map("parameter_ceklis")
+
+  kip       Kip   @relation(fields: [kipId], references: [id], onDelete: Cascade)
+  pemeriksa User? @relation(fields: [diperiksaOleh], references: [id], onDelete: SetNull)
+
+  @@unique([kipId, bulan])
+  @@map("civil_kip_checklist_bulan")
+}
+
+/**
+ * Tag GPS acuan per lokasi (diisi admin saat cetak barcode) — dipakai validasi jarak saat ceklis.
+ */
+model KipLokasiGps {
+  lokasi    LokasiHousekeepingIndoor @id
+  latitude  Float
+  longitude Float
+  updatedAt DateTime                 @updatedAt @map("updated_at")
+
+  @@map("civil_kip_lokasi_gps")
+}
+
+// ==================================================
+// SELESAI: CIVIL ▸ GA MEP ▸ ELECTRIC ▸ KIP
+// ==================================================
+
+/**
+ * CIVIL ▸ GA MEP ▸ ELECTRIC ▸ PERHITUNGAN KWH
+ * Master meter listrik. Pemakaian bulan berjalan = stand bulan ini - stand bulan lalu.
+ */
+model KwhMeter {
+  id        Int      @id @default(autoincrement())
+  nama      String   @unique
+  lokasi    String?
+  aktif     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  pencatatan KwhPencatatan[]
+
+  @@map("civil_kwh_meter")
+}
+
+/**
+ * Pencatatan stand meter per meter per bulan. Jadwal pencatatan: tanggal 1 setiap bulan, di atas pukul 10.00 WITA.
+ */
+model KwhPencatatan {
+  id           Int      @id @default(autoincrement())
+  meterId      Int      @map("meter_id")
+  tahun        Int
+  bulan        Int
+  standMeter   Decimal  @map("stand_meter") @db.Decimal(14, 2)
+  tanggalCatat DateTime @map("tanggal_catat")
+  tepatWaktu   Boolean  @default(false) @map("tepat_waktu")
+  catatan      String?
+  dicatatOleh  Int      @map("dicatat_oleh")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  meter    KwhMeter @relation(fields: [meterId], references: [id], onDelete: Cascade)
+  pencatat User     @relation(fields: [dicatatOleh], references: [id], onDelete: Restrict)
+
+  @@unique([meterId, tahun, bulan])
+  @@index([tahun, bulan])
+  @@map("civil_kwh_pencatatan")
+}
+
+// ==================================================
+// SELESAI: CIVIL ▸ GA MEP ▸ ELECTRIC ▸ PERHITUNGAN KWH
+// ==================================================
+
+// ==================================================
+// SELESAI: E-PROM TENDER, KONTRAK & PROJECT AREA
+// ==================================================
+
+// ==================================================
+// PORTAL IR (Industrial Relations)
+// Tiga card: Upload Dokumen (SK/IM/FORM), Aspirasi Karyawan
+// (kuesioner pilihan ganda/essay dari Admin HC), IR Course (video).
+// Kelola penuh: Admin/Admin HC/Section Head. Role lain: lihat/unduh
+// dokumen, jawab aspirasi (tercatat nama & NRP akun), nonton video.
+// ==================================================
+
+enum KategoriDokumenIr {
+  SK
+  IM
+  FORM
+}
+
+model DokumenIr {
+  id           Int               @id @default(autoincrement())
+  kategori     KategoriDokumenIr
+  judul        String
+  namaFile     String            @map("nama_file")
+  urlFile      String            @map("url_file")
+  uploadedById Int               @map("uploaded_by_id")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  uploadedBy User @relation("DokumenIrUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([kategori])
+  @@map("ir_dokumen")
+}
+
+enum TipeAspirasiPertanyaan {
+  PILIHAN_GANDA
+  ESSAY
+}
+
+model AspirasiPertanyaan {
+  id          Int                    @id @default(autoincrement())
+  teks        String                 @db.Text
+  tipe        TipeAspirasiPertanyaan
+  aktif       Boolean                @default(true)
+  urutan      Int                    @default(0)
+  createdById Int                    @map("created_by_id")
+  createdAt   DateTime               @default(now()) @map("created_at")
+
+  createdBy User              @relation("AspirasiPertanyaanCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  opsi      AspirasiOpsi[]
+  jawaban   AspirasiJawaban[]
+
+  @@map("ir_aspirasi_pertanyaan")
+}
+
+model AspirasiOpsi {
+  id           Int    @id @default(autoincrement())
+  pertanyaanId Int    @map("pertanyaan_id")
+  teks         String
+  urutan       Int    @default(0)
+
+  pertanyaan AspirasiPertanyaan @relation(fields: [pertanyaanId], references: [id], onDelete: Cascade)
+  jawaban    AspirasiJawaban[]
+
+  @@index([pertanyaanId])
+  @@map("ir_aspirasi_opsi")
+}
+
+model AspirasiJawaban {
+  id           Int      @id @default(autoincrement())
+  pertanyaanId Int      @map("pertanyaan_id")
+  userId       Int      @map("user_id")
+  opsiId       Int?     @map("opsi_id")
+  jawabanTeks  String?  @map("jawaban_teks") @db.Text
+  namaPenjawab String   @map("nama_penjawab")
+  nrpPenjawab  String?  @map("nrp_penjawab")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  pertanyaan AspirasiPertanyaan @relation(fields: [pertanyaanId], references: [id], onDelete: Cascade)
+  opsi       AspirasiOpsi?      @relation(fields: [opsiId], references: [id], onDelete: SetNull)
+  user       User               @relation("AspirasiJawabanUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pertanyaanId, userId])
+  @@index([pertanyaanId])
+  @@map("ir_aspirasi_jawaban")
+}
+
+model IrCourseVideo {
+  id           Int      @id @default(autoincrement())
+  judul        String
+  deskripsi    String?  @db.Text
+  urlVideo     String   @map("url_video")
+  uploadedById Int      @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  uploadedBy User               @relation("IrCourseUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  tontonan   IrCourseTontonan[]
+  quiz       IrCourseQuiz[]
+
+  @@map("ir_course_video")
+}
+
+model IrCourseQuiz {
+  id           Int                   @id @default(autoincrement())
+  videoId      Int                   @map("video_id")
+  pertanyaan   String                @db.Text
+  pilihan      Json
+  jawabanBenar Int                   @map("jawaban_benar")
+  urutan       Int                   @default(1)
+  video        IrCourseVideo         @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  jawaban      IrCourseQuizJawaban[]
+
+  @@index([videoId])
+  @@map("ir_course_quiz")
+}
+
+model IrCourseQuizJawaban {
+  id          Int          @id @default(autoincrement())
+  quizId      Int          @map("quiz_id")
+  userId      Int          @map("user_id")
+  pilihan     Int
+  benar       Boolean
+  dijawabPada DateTime     @default(now()) @map("dijawab_pada")
+  quiz        IrCourseQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user        User         @relation("IrCourseQuizJawabanUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, userId])
+  @@index([userId])
+  @@map("ir_course_quiz_jawaban")
+}
+
+model IrCourseTontonan {
+  id           Int      @id @default(autoincrement())
+  videoId      Int      @map("video_id")
+  userId       Int      @map("user_id")
+  ditontonPada DateTime @default(now()) @map("ditonton_pada")
+
+  video IrCourseVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user  User          @relation("IrCourseTontonanUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, userId])
+  @@map("ir_course_tontonan")
+}
+
+// ==================================================
+// SELESAI: PORTAL IR
+// ==================================================
+
+// ==================================================
+// POSTINGAN (Administrasi) - poster/video informasi yang tampil
+// di carousel beranda. Kelola: Admin/Admin HC/Admin Comben/Section Head.
+// Semua akun yang login bisa melihat carousel beranda.
+// ==================================================
+
+enum TipePostingan {
+  POSTER
+  VIDEO
+}
+
+model Postingan {
+  id            Int           @id @default(autoincrement())
+  judul         String
+  deskripsi     String?       @db.Text
+  tipe          TipePostingan
+  urlMedia      String        @map("url_media")
+  tampilBeranda Boolean       @default(true) @map("tampil_beranda")
+  urutan        Int           @default(0)
+  uploadedById  Int           @map("uploaded_by_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  uploadedBy User @relation("PostinganUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@map("postingan")
+}
+
+// ==================================================
+// SELESAI: POSTINGAN
+// ==================================================
+
+// ==================================================
+// DRIVE ADMINISTRASI (CSR, Form Download) - folder & file ala
+// Google Drive, generik (tidak terikat Tender/Vendor seperti punya
+// e-ProM). Kelola: Admin/Admin HC/Admin Comben/Section Head.
+// Lihat & unduh: seluruh akun yang punya akses card terkait.
+// ==================================================
+
+enum ScopeDrive {
+  CSR
+  FORM_DOWNLOAD
+}
+
+model DriveFolder {
+  id             Int        @id @default(autoincrement())
+  scope          ScopeDrive
+  namaFolder     String     @map("nama_folder")
+  parentFolderId Int?       @map("parent_folder_id")
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  parentFolder DriveFolder?  @relation("DriveFolderChildren", fields: [parentFolderId], references: [id], onDelete: Cascade)
+  children     DriveFolder[] @relation("DriveFolderChildren")
+  files        DriveFile[]
+
+  @@index([scope])
+  @@index([parentFolderId])
+  @@map("drive_folder")
+}
+
+model DriveFile {
+  id           Int      @id @default(autoincrement())
+  folderId     Int      @map("folder_id")
+  namaFile     String   @map("nama_file")
+  urlFile      String   @map("url_file")
+  uploadedById Int      @map("uploaded_by_id")
+  uploadedAt   DateTime @default(now()) @map("uploaded_at")
+
+  folder     DriveFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  uploadedBy User        @relation("DriveFileUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([folderId])
+  @@map("drive_file")
+}
+
+// ==================================================
+// SELESAI: DRIVE ADMINISTRASI
+// ==================================================
+
+// ==================================================
+// ALBUM DOKUMENTASI - album foto kegiatan. Kelola: Admin/Admin HC/
+// Admin Comben/Section Head. Lihat: seluruh akun ber-akses Administrasi.
+// ==================================================
+
+model AlbumDokumentasi {
+  id           Int      @id @default(autoincrement())
+  judul        String
+  deskripsi    String?  @db.Text
+  uploadedById Int      @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  uploadedBy User        @relation("AlbumDokumentasiCreator", fields: [uploadedById], references: [id], onDelete: Restrict)
+  foto       AlbumFoto[]
+
+  @@map("album_dokumentasi")
+}
+
+model AlbumFoto {
+  id        Int      @id @default(autoincrement())
+  albumId   Int      @map("album_id")
+  urlFoto   String   @map("url_foto")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  album AlbumDokumentasi @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@index([albumId])
+  @@map("album_foto")
+}
+
+// ==================================================
+// SELESAI: ALBUM DOKUMENTASI
+// ==================================================
+
+// ==================================================
+// TPS 3R (Civil Infras) - Laporan Timbangan Sampah
+// ==================================================
+
+model LaporanTps3r {
+  id                  Int      @id @default(autoincrement())
+  tanggal             DateTime @db.Date
+  beratOrganik        Float    @default(0) @map("berat_organik")
+  beratNonOrganik     Float    @default(0) @map("berat_non_organik")
+  beratReuse          Float    @default(0) @map("berat_reuse")
+  beratRecycle        Float    @default(0) @map("berat_recycle")
+  beratResidu         Float    @default(0) @map("berat_residu")
+  sampahTerkelola     Float    @default(0) @map("sampah_terkelola")
+  /// Rincian timbulan (kg), mengikuti format Excel TPS 3R. Null = belum dirinci (data lama).
+  /// Total beratOrganik/beratReuse/beratRecycle dihitung dari rincian ini.
+  organikMakanan      Float?   @map("organik_makanan")
+  organikTaman        Float?   @map("organik_taman")
+  reuseKertas         Float?   @map("reuse_kertas")
+  reusePlastik        Float?   @map("reuse_plastik")
+  reuseLainnya        Float?   @map("reuse_lainnya")
+  recycleKertas       Float?   @map("recycle_kertas")
+  recyclePlastikKeras Float?   @map("recycle_plastik_keras")
+  recyclePallet       Float?   @map("recycle_pallet")
+  recycleKaca         Float?   @map("recycle_kaca")
+  recycleLogam        Float?   @map("recycle_logam")
+  createdById         Int      @map("created_by_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  createdBy User @relation("LaporanTps3rCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([tanggal])
+  @@map("civil_laporan_tps3r")
+}
+
+model SampahTerkelolaTps3r {
+  id                    Int      @id @default(autoincrement())
+  tanggal               DateTime @db.Date
+  beratOrganik          Float    @default(0) @map("berat_organik")
+  beratReuse            Float    @default(0) @map("berat_reuse")
+  beratRecycle          Float    @default(0) @map("berat_recycle")
+  beratResidu           Float    @default(0) @map("berat_residu")
+  /// Rincian penanganan (kg). Null = belum dirinci (data lama).
+  /// beratOrganik = biopori + kompos + maggot; beratRecycle = total penanganan anorganik (TPS 3R / bank sampah);
+  /// beratResidu = residu & lainnya ke TPA.
+  tanganiBiopori        Float?   @map("tangani_biopori")
+  tanganiKompos         Float?   @map("tangani_kompos")
+  tanganiMaggot         Float?   @map("tangani_maggot")
+  tanganiTpsNavaraha    Float?   @map("tangani_tps_navaraha")
+  tanganiTpsMenanti     Float?   @map("tangani_tps_menanti")
+  tanganiTpsMajuBersama Float?   @map("tangani_tps_maju_bersama")
+  tanganiBankSampah     Float?   @map("tangani_bank_sampah")
+  createdById           Int      @map("created_by_id")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  createdBy             User     @relation("SampahTerkelolaTps3rCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([tanggal])
+  @@map("civil_sampah_terkelola_tps3r")
+}
+
+model FotoPenyerahanTps3r {
+  id          Int      @id @default(autoincrement())
+  tanggal     DateTime @db.Date
+  urlFoto     String   @map("url_foto")
+  createdById Int      @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   User     @relation("FotoPenyerahanTps3rCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([tanggal])
+  @@map("civil_foto_penyerahan_tps3r")
+}
+
+enum KategoriRkb {
+  PROJECT
+  MAINTENANCE
+  ATK
+  FURNITURE
+  BANGUNAN
+  MATERIAL_ALAM
+  MEP
+  CIVIL
+}
+
+enum StatusRkb {
+  WAITING_APPROVAL
+  WAITING_SUPPLY
+  CLOSE
+}
+
+enum KeteranganRkb {
+  SESUAI
+  TIDAK_SESUAI
+  BARANG_TIDAK_ADA
+}
+
+model MonitoringRkbProject {
+  id          Int             @id @default(autoincrement())
+  namaProject String          @map("nama_project")
+  kategori    KategoriRkb
+  createdById Int             @map("created_by_id")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  rkb         MonitoringRkb[]
+
+  @@index([kategori])
+  @@map("ga_monitoring_rkb_project")
+}
+
+model MonitoringRkb {
+  id          Int                   @id @default(autoincrement())
+  projectId   Int                   @map("project_id")
+  tanggal     DateTime              @db.Date
+  nomorRkb    String                @unique @map("nomor_rkb")
+  requestBy   String?               @map("request_by")
+  kategori    KategoriRkb
+  status      StatusRkb             @default(WAITING_APPROVAL)
+  createdById Int                   @map("created_by_id")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+  barang      MonitoringRkbBarang[]
+  project     MonitoringRkbProject  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@index([tanggal])
+  @@map("ga_monitoring_rkb")
+}
+
+model MonitoringRkbBarang {
+  id         Int            @id @default(autoincrement())
+  rkbId      Int            @map("rkb_id")
+  namaBarang String         @map("nama_barang")
+  qty        Decimal        @db.Decimal(15, 2)
+  satuan     String
+  keterangan KeteranganRkb?
+  alasanKondisi String? @map("alasan_kondisi")
+  spesifikasi   String?
+  riwayat       Json @default("[]")
+  fotoUrl    String?        @map("foto_url")
+  fotoCloseUrl String?      @map("foto_close_url")
+  status     StatusRkb      @default(WAITING_APPROVAL)
+  urutan     Int            @default(0)
+  createdAt  DateTime       @default(now()) @map("created_at")
+  closedAt   DateTime?      @map("closed_at")
+  rkb        MonitoringRkb  @relation(fields: [rkbId], references: [id], onDelete: Cascade)
+
+  @@index([rkbId, urutan])
+  @@map("ga_monitoring_rkb_barang")
+}
+
+// ==================================================
+// SELESAI: TPS 3R
+// ==================================================
+
+// ==================================================
+// AUDIT LOG — jejak siapa-ubah-apa-kapan.
+// Sengaja TIDAK pakai relasi foreign key ke User: actorUsername/actorName
+// disimpan sebagai salinan pada saat kejadian, supaya catatan tetap utuh
+// & terbaca walau akun pelakunya sudah dihapus kemudian.
+// ==================================================
+
+model AuditLog {
+  id            Int      @id @default(autoincrement())
+  actorId       Int?     @map("actor_id")
+  actorUsername String?  @map("actor_username")
+  actorName     String?  @map("actor_name")
+  actorNrp      String?  @map("actor_nrp")
+  aksi          String
+  entitas       String
+  entitasId     Int?     @map("entitas_id")
+  detail        Json?
+  alamatIp      String?  @map("alamat_ip")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([entitas, entitasId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_log")
+}
+
+// ==================================================
+// SELESAI: AUDIT LOG
+// ==================================================
+
+// ==================================================
+// PENGADUAN LAYANAN — rating bintang 1-5 + komentar bebas untuk kepuasan
+// layanan HC/GA/CIVIL, dipakai sebagai rekap performa tim per bulan.
+// Data tiap divisi terpisah lewat kolom divisi (bukan tabel terpisah,
+// supaya query rekap lintas-divisi tetap mudah kalau dibutuhkan nanti).
+// ==================================================
+
+enum DivisiPengaduan {
+  HC
+  GA
+  CIVIL
+}
+
+/**
+ * Lokasi kerja terkait pengaduan — dipilih pengirim saat submit, wajib untuk GA/CIVIL, tidak berlaku untuk HC.
+ */
+enum LokasiPengaduan {
+  TAMBANG
+  MESS
+}
+
+/**
+ * Alur tindak lanjut admin: MENUNGGU (default) -> DISETUJUI/DITAHAN/DITOLAK.
+ */
+enum StatusPengaduan {
+  MENUNGGU
+  DISETUJUI
+  DITAHAN
+  DITOLAK
+  SELESAI
+}
+
+model PengaduanLayanan {
+  id             Int              @id @default(autoincrement())
+  divisi         DivisiPengaduan
+  rating         Int?
+  /**
+   * Catatan pengalaman saat kasih rating (step 1).
+   */
+  komentar       String?
+  /**
+   * Deskripsi masalah/permintaan pada Aduan Layanan (step 2) — terpisah dari catatan rating.
+   */
+  deskripsiAduan String?          @map("deskripsi_aduan") @db.Text
+  lokasi         LokasiPengaduan?
+  nrpPelapor     String?          @map("nrp_pelapor")
+  namaPelapor    String?          @map("nama_pelapor")
+  detailLokasi   String?          @map("detail_lokasi")
+  gedung         String?
+  lantai         String?
+  kamarArea      String?          @map("kamar_area")
+  kategori       String?
+  jenisLaporan   String?          @map("jenis_laporan")
+  status         StatusPengaduan  @default(MENUNGGU)
+  progress       Int              @default(0)
+  catatanAdmin   String?          @map("catatan_admin") @db.Text
+  pengirimId     Int              @map("pengirim_id")
+  pengirim       User             @relation("PengaduanPengirim", fields: [pengirimId], references: [id])
+  diprosesOlehId Int?             @map("diproses_oleh_id")
+  diprosesOleh   User?            @relation("PengaduanDiproses", fields: [diprosesOlehId], references: [id], onDelete: SetNull)
+  diprosesPada   DateTime?        @map("diproses_pada")
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  foto PengaduanLayananFoto[]
+
+  @@index([divisi, createdAt])
+  @@index([pengirimId])
+  @@index([status])
+  @@map("pengaduan_layanan")
+}
+
+/**
+ * Foto wajib (minimal 1) yang dilampirkan saat mengisi Aduan Layanan.
+ */
+model PengaduanLayananFoto {
+  id          Int              @id @default(autoincrement())
+  pengaduanId Int              @map("pengaduan_id")
+  pengaduan   PengaduanLayanan @relation(fields: [pengaduanId], references: [id], onDelete: Cascade)
+  urlFoto     String           @map("url_foto")
+  namaFile    String           @map("nama_file")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@index([pengaduanId])
+  @@map("pengaduan_layanan_foto")
+}
+
+// Monitoring tahapan Project Infrastruktur Tambang (Civil Infras).
+model MonitoringProjectTambang {
+  id                         Int                               @id @default(autoincrement())
+  namaPekerjaan              String                            @map("nama_pekerjaan")
+  pengajuanProjectCharter    Boolean                           @default(false) @map("pengajuan_project_charter")
+  reviewApprovalAi           Boolean                           @default(false) @map("review_approval_ai")
+  pengecekanArea             Boolean                           @default(false) @map("pengecekan_area")
+  dokumenProject             Boolean                           @default(false) @map("dokumen_project")
+  dokumenProjectTidakBerlaku Boolean                           @default(false) @map("dokumen_project_tidak_berlaku")
+  kickOffMeeting             Boolean                           @default(false) @map("kick_off_meeting")
+  pelaksanaan                Boolean                           @default(false)
+  komisioning                Boolean                           @default(false)
+  selesai                    Boolean                           @default(false)
+  createdById                Int                               @map("created_by_id")
+  createdByName              String                            @map("created_by_name")
+  updatedById                Int                               @map("updated_by_id")
+  updatedByName              String                            @map("updated_by_name")
+  createdAt                  DateTime                          @default(now()) @map("created_at")
+  updatedAt                  DateTime                          @updatedAt @map("updated_at")
+  riwayat                    MonitoringProjectTambangRiwayat[]
+
+  @@index([updatedAt])
+  @@map("monitoring_project_tambang")
+}
+
+model MonitoringProjectTambangRiwayat {
+  id           Int                      @id @default(autoincrement())
+  projectId    Int                      @map("project_id")
+  field        String
+  nilaiSebelum String?                  @map("nilai_sebelum")
+  nilaiSesudah String?                  @map("nilai_sesudah")
+  actorId      Int                      @map("actor_id")
+  actorName    String                   @map("actor_name")
+  createdAt    DateTime                 @default(now()) @map("created_at")
+  project      MonitoringProjectTambang @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("monitoring_project_tambang_riwayat")
+}
+
+// ==================================================
+// SELESAI: PENGADUAN LAYANAN
+// ==================================================
+
+// ==================================================
+// PENGATURAN APLIKASI (key-value sederhana)
+// ==================================================
+
+/// Pengaturan kecil yang diubah dari aplikasi, mis. grup WA notifikasi
+/// keterlambatan Peminjaman Alat.
+model AppSetting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}

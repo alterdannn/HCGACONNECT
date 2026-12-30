@@ -1,0 +1,776 @@
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(20px, 4vw, 48px);
+  background: #edf4fd;
+  color: #10244a;
+}
+
+.container {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.divisionSelector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  background: #ffffff;
+  border: 1px solid #d7e5f4;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(16, 36, 74, 0.06);
+}
+
+.divisionSelector > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.divisionSelector strong {
+  font-size: 14px;
+}
+
+.divisionSelector span {
+  color: #657895;
+  font-size: 12px;
+}
+
+.divisionTabs {
+  display: flex;
+  gap: 7px;
+}
+
+.divisionTab {
+  min-width: 72px;
+  padding: 9px 14px;
+  color: #34506f;
+  background: #f5f9fd;
+  border: 1px solid #d2e0ef;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.divisionTabActive {
+  color: #ffffff;
+  background: linear-gradient(135deg, #1268d6, #078d87);
+  border-color: transparent;
+}
+
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: #4a5b7a;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.backButton:hover {
+  color: #10244a;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.titleSection {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.titleSection h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.titleSection p {
+  margin: 4px 0 0;
+  color: #5b6b8a;
+  font-size: 13px;
+}
+
+.icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  background: #ef476f;
+  border-radius: 14px;
+}
+
+.rekapButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #10244a;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.formCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(24px, 5vw, 40px);
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(16, 36, 74, 0.08);
+}
+
+.formLabel {
+  font-size: 14px;
+  font-weight: 800;
+  color: #10244a;
+}
+
+.starRow {
+  display: flex;
+  gap: 6px;
+}
+
+.starButton {
+  padding: 4px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.starButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.komentar {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #d7e2ef;
+  border-radius: 12px;
+  background: #f8fafd;
+  color: #10244a;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  outline: none;
+}
+
+.komentar:focus {
+  border-color: #0868f6;
+}
+
+.tombolKirim {
+  width: 100%;
+  max-width: 280px;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  background: #0868f6;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tombolKirim:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sukses {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: clamp(32px, 6vw, 56px) 24px;
+  border-radius: 18px;
+  background: #ffffff;
+  text-align: center;
+  box-shadow: 0 12px 30px rgba(16, 36, 74, 0.08);
+}
+
+.sukses h2 {
+  margin: 6px 0 0;
+  font-size: 17px;
+}
+
+.sukses p {
+  margin: 0;
+  color: #5b6b8a;
+  font-size: 13px;
+}
+
+.tombolLagi {
+  margin-top: 10px;
+  padding: 9px 18px;
+  border: 1px solid #0868f6;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0868f6;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+}
+
+.suksesTombolRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.suksesTombolRow .tombolLagi,
+.suksesTombolRow .tombolKirim {
+  width: auto;
+  max-width: none;
+  margin-top: 0;
+}
+
+.error {
+  margin: 0;
+  color: #d92d20;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.memuat,
+.kosong {
+  color: #5b6b8a;
+  font-size: 13px;
+}
+
+.filterRow {
+  display: flex;
+  gap: 10px;
+}
+
+.filterRow select {
+  padding: 9px 12px;
+  border: 1px solid #d7e2ef;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #10244a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ringkasanGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(16, 36, 74, 0.06);
+}
+
+.statLabel {
+  color: #5b6b8a;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.statAngka {
+  font-size: 28px;
+  color: #10244a;
+}
+
+.statSub {
+  color: #8493ad;
+  font-size: 12px;
+}
+
+.bintangRingkas {
+  display: flex;
+  gap: 2px;
+}
+
+.distribusiCard {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(16, 36, 74, 0.06);
+}
+
+.distribusiRow {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #5b6b8a;
+}
+
+.distribusiBarTrack {
+  height: 8px;
+  border-radius: 999px;
+  background: #eef2f8;
+  overflow: hidden;
+}
+
+.distribusiBarFill {
+  height: 100%;
+  border-radius: 999px;
+  background: #f5b400;
+}
+
+.distribusiJumlah {
+  text-align: right;
+  font-weight: 700;
+  color: #10244a;
+}
+
+.trenCard,
+.daftarCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(16, 36, 74, 0.06);
+}
+
+.trenGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  height: 140px;
+}
+
+.trenBar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+
+.trenBarTrack {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.trenBarFill {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 6px 6px 0 0;
+  background: #0868f6;
+}
+
+.trenAngka {
+  font-size: 11px;
+  font-weight: 800;
+  color: #10244a;
+}
+
+.trenLabel {
+  font-size: 10px;
+  color: #8493ad;
+  text-align: center;
+}
+
+.tabelScroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.tabel {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.tabel th {
+  padding: 8px 10px;
+  text-align: center;
+  color: #5b6b8a;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-bottom: 1px solid #eef2f8;
+}
+
+.tabel td {
+  padding: 10px;
+  color: #10244a;
+  border-bottom: 1px solid #f3f6fa;
+  vertical-align: top;
+  text-align: center;
+}
+
+.fotoLinkRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.fotoThumb {
+  display: block;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border: 1px solid #d7e2ef;
+  border-radius: 6px;
+}
+
+.fotoThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.statusBadge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.statusMenunggu {
+  color: #8a6d00;
+  background: #fff3cd;
+}
+
+.statusDisetujui {
+  color: #07984c;
+  background: #e4f7ec;
+}
+
+.statusDitahan {
+  color: #a0650a;
+  background: #fff1e0;
+}
+
+.statusDitolak {
+  color: #d53535;
+  background: #ffeded;
+}
+
+.catatanAdmin {
+  margin-top: 4px;
+  color: #5b6b8a;
+  font-size: 11px;
+  font-style: italic;
+}
+
+.aksiGroup {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(66px, 1fr));
+  gap: 5px;
+}
+
+.kolomAksi { min-width: 174px; }
+
+.aksiStack {
+  display: grid;
+  gap: 7px;
+}
+
+.tombolAksi {
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tombolAksi:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tombolApprove {
+  color: #07984c;
+  background: #e4f7ec;
+  border-color: #bfe8d2;
+}
+
+.tombolApprove:hover:not(:disabled) {
+  background: #d3f0e0;
+}
+
+.tombolHold {
+  color: #a0650a;
+  background: #fff1e0;
+  border-color: #f5d5a8;
+}
+
+.tombolHold:hover:not(:disabled) {
+  background: #ffe6c4;
+}
+
+.tombolReject {
+  color: #d53535;
+  background: #ffeded;
+  border-color: #ffcccc;
+}
+
+.tombolReject:hover:not(:disabled) {
+  background: #ffdddd;
+}
+
+.tombolHapus {
+  width: 100%;
+  color: #b42318;
+  background: #fff;
+  border-color: #f2b8b5;
+}
+
+.tombolHapus:hover:not(:disabled) {
+  color: #fff;
+  background: #d92d20;
+  border-color: #d92d20;
+}
+
+.popupOverlay {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(16, 36, 74, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.popupCard {
+  width: min(480px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.popupHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.popupHeaderKanan {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.popupCloseInline {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #5b6b8a;
+  background: #f0f3f8;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.popupCloseInline:hover {
+  color: #10244a;
+  background: #e4e9f2;
+}
+
+.lokasiRow {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.lokasiButton {
+  flex: 1;
+  padding: 10px;
+  color: #4a5b7a;
+  background: #f8fafd;
+  border: 1.5px solid #d7e2ef;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lokasiButtonAktif {
+  color: #ffffff;
+  background: #0868f6;
+  border-color: #0868f6;
+}
+
+.detailFormGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.fieldGroup { display: flex; flex-direction: column; gap: 6px; color: #344766; font-size: 12px; font-weight: 700; }
+.fieldGroup input, .fieldGroup select { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #d7e2ef; border-radius: 10px; background: #f8fafd; color: #10244a; font: inherit; outline: none; }
+.fieldGroup input:focus, .fieldGroup select:focus { border-color: #0868f6; }
+.fieldFull { grid-column: 1 / -1; }
+.kategoriGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.kategoriButton { display: flex; min-height: 58px; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 1px solid #cfe0ef; border-radius: 10px; background: #f8fcff; color: #344766; cursor: pointer; }
+.kategoriButton b { font-size: 18px; }
+.kategoriButton small { font-size: 9px; font-weight: 800; }
+.kategoriAktif { color: #0868f6; border-color: #0868f6; background: #eef5ff; box-shadow: 0 0 0 1px #0868f6 inset; }
+
+@media (max-width: 560px) {
+  .detailFormGrid { grid-template-columns: 1fr; }
+  .fieldFull { grid-column: auto; }
+}
+
+.fotoWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.formLabelKecil {
+  color: #5b6b8a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tombolTambahFoto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 7px 12px;
+  border: 1px dashed #0868f6;
+  border-radius: 10px;
+  background: #f2f7ff;
+  color: #0868f6;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tombolTambahFoto:hover {
+  background: #e5efff;
+}
+
+.fotoPreviewRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fotoChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  padding: 4px 6px 4px 10px;
+  overflow: hidden;
+  color: #34506f;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #f7fafd;
+  border: 1px solid #d7e2ef;
+  border-radius: 20px;
+  font-size: 11px;
+}
+
+.fotoChip button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: #7185a0;
+  background: #ffffff;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.fotoChip button:hover {
+  color: #d92d20;
+}
+
+.aduanHint {
+  margin: -8px 0 0;
+  color: #5b6b8a;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.aduanTombolRow {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.aduanTombolRow .tombolLagi {
+  flex: 1;
+  margin-top: 0;
+}
+
+.aduanTombolRow .tombolKirim {
+  flex: 2;
+}
+
+@media (max-width: 640px) {
+  .divisionSelector {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .divisionTabs,
+  .divisionTab {
+    flex: 1;
+  }
+
+  .distribusiCard {
+    grid-column: span 1;
+  }
+
+  .trenGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    height: auto;
+  }
+}
+.progressCell { display: flex; align-items: center; gap: 7px; min-width: 100px; color: #1c5ea8; font-size: 11px; }
+.progressBar { width: 64px; height: 7px; overflow: hidden; border-radius: 999px; background: #e4edf7; }
+.progressBar span { display: block; height: 100%; border-radius: inherit; background: var(--brand-gradient); }
+.tombolSelesai { color: #087848; border-color: #b9e1cd; background: #f1fff8; }
+.tombolProgress { color: #1c5ea8; border-color: #c8dcf4; background: #f4f9ff; }

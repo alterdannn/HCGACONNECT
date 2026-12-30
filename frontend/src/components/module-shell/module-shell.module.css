@@ -1,0 +1,846 @@
+/* ==================================================
+   FILE: frontend/src/components/module-shell/module-shell.module.css
+   FUNGSI: Struktur & ukuran di-copy dari inventory-layout.module.css
+   supaya seluruh modul (baru maupun lama) punya "rasa" sidebar yang sama.
+   ================================================== */
+
+.shell {
+  --sidebar-width: 284px;
+  --sidebar-collapsed-width: 82px;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  color: #10244a;
+  background: #f3f7fc;
+  transition: grid-template-columns 0.22s ease;
+}
+
+.shellCollapsed {
+  grid-template-columns: var(--sidebar-collapsed-width) minmax(0, 1fr);
+}
+
+/* ================= SIDEBAR ================= */
+
+.sidebar {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--sidebar-width);
+  display: grid;
+  grid-template-rows: 76px minmax(0, 1fr) auto;
+  background: #ffffff;
+  border-right: 1px solid #dce6f2;
+  box-shadow: 8px 0 30px rgba(32, 64, 102, 0.05);
+  transition: width 0.22s ease;
+}
+
+.sidebarCollapsed {
+  width: var(--sidebar-collapsed-width);
+}
+
+.sidebarHeader {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 18px;
+  border-bottom: 1px solid #e7edf5;
+}
+
+.sidebarCollapsed .sidebarHeader {
+  justify-content: center;
+  padding: 0;
+}
+
+.brandLogo {
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 0 8px 20px rgba(8, 104, 246, 0.22);
+}
+
+.brandText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.brandText strong {
+  font-size: 15.5px;
+  font-weight: 850;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brandText span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #9aa8bf;
+}
+
+/* ================= NAVIGATION ================= */
+
+.navigation {
+  min-height: 0;
+  padding: 16px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #c8d5e5 transparent;
+}
+
+.navigation::-webkit-scrollbar {
+  width: 5px;
+}
+
+.navigation::-webkit-scrollbar-thumb {
+  background: #c8d5e5;
+  border-radius: 999px;
+}
+
+.navigationLabel {
+  margin: 0 13px 9px;
+  color: #98a6b9;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+}
+
+.navItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 5px;
+  padding: 0 13px;
+  border-radius: 10px;
+  color: #526984;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.navItem:hover {
+  background: #f4f7fb;
+}
+
+.navBadge {
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: #eef2f8;
+  color: #8393ac;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.sidebarCollapsed .navItem {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebarCollapsed .navItem span:not(.navBadge):not(.navIcon) {
+  display: none;
+}
+
+/* ================= FOOTER ================= */
+
+.sidebarFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid #e7edf5;
+}
+
+.backLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  border-radius: 10px;
+  color: #63758d;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.backLink:hover {
+  background: #f4f7fb;
+}
+
+.collapseButton {
+  width: 100%;
+  min-height: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #63758d;
+  background: #f4f7fb;
+  border: 1px solid #e1e8f1;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.collapseButton:hover {
+  color: #08794a;
+  background: #edf8f2;
+}
+
+/* ================= CONTENT AREA ================= */
+
+.contentArea {
+  min-width: 0;
+  grid-column: 2;
+  padding-top: 76px;
+}
+
+/* Header akun dipasang di shell bersama agar setiap halaman modul selalu
+   punya akses profil dan logout, bukan hanya dashboard tertentu. */
+.topHeader {
+  position: fixed;
+  z-index: 170;
+  top: 0;
+  right: 0;
+  left: var(--sidebar-width);
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 28px;
+  background: rgba(255, 255, 255, 0.97);
+  border-bottom: 1px solid #dce6f2;
+  box-shadow: 0 4px 18px rgba(32, 64, 102, 0.04);
+  transition: left 0.22s ease;
+}
+
+.shellCollapsed .topHeader {
+  left: var(--sidebar-collapsed-width);
+}
+
+.topHeaderTitle {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.topHeaderTitle span {
+  color: #8a9bb2;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.topHeaderTitle strong {
+  overflow: hidden;
+  color: #15335c;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ================= MOBILE TOP BAR ================= */
+
+.mobileTopBar {
+  display: none;
+}
+
+.mobileProfile { margin-left: auto; }
+
+.headerActions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.headerActions + .mobileProfile {
+  margin-left: 0;
+}
+
+/* ================= DRAWER (mobile) ================= */
+
+.drawerScrim {
+  display: none;
+}
+
+.drawerPanel {
+  display: none;
+}
+
+/* ================= BOTTOM NAV (mobile) ================= */
+
+.mobileBottomNav {
+  display: none;
+}
+
+/* Compact desktop untuk laptop dan tablet landscape. */
+@media (min-width: 768px) and (max-width: 1366px) {
+  .shell {
+    --sidebar-width: 230px;
+    --sidebar-collapsed-width: 70px;
+  }
+  .sidebar { grid-template-rows: 68px minmax(0, 1fr) auto; }
+  .sidebarHeader { padding: 0 14px; }
+  .brandLogo { width: 38px; height: 38px; }
+  .brandText strong { font-size: 14px; }
+  .navigation { padding: 11px 9px; }
+}
+
+/* Di layar sempit, sidebar kolom disembunyikan dan diganti top bar +
+   drawer (isi menu sama persis, cuma jadi overlay geser dari kiri). */
+@media (max-width: 767px) {
+  .shell,
+  .shellCollapsed {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .contentArea {
+    grid-column: 1;
+    padding-top: 58px;
+    padding-bottom: 74px;
+  }
+
+  .topHeader { display: none; }
+
+  .mobileTopBar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 180;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 58px;
+    padding: 0 14px;
+    background: #ffffff;
+    border-bottom: 1px solid #dce6f2;
+    box-shadow: 0 4px 16px rgba(32, 64, 102, 0.05);
+  }
+
+  .mobileMenuButton {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    color: #10244a;
+    border-radius: 10px;
+    background: #f4f7fb;
+    border: none;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  .mobileBrandLogo {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 900;
+  }
+
+  .mobileBrandText {
+    min-width: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .mobileBrandText strong {
+    font-size: 14px;
+    font-weight: 850;
+    color: #10244a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobileBrandText span {
+    font-size: 10px;
+    font-weight: 700;
+    color: #9aa8bf;
+  }
+
+  .drawerScrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    padding: 0;
+    border: none;
+    background: rgba(16, 36, 74, 0.45);
+    cursor: pointer;
+    animation: drawerScrimIn 0.22s ease both;
+  }
+
+  .drawerPanel {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 201;
+    width: min(302px, 84vw);
+    background: #ffffff;
+    box-shadow: 12px 0 40px rgba(16, 36, 74, 0.2);
+    display: grid;
+    grid-template-rows: 74px minmax(0, 1fr) auto;
+    animation: drawerPanelIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes drawerScrimIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes drawerPanelIn {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drawerScrim,
+    .drawerPanel {
+      animation: none;
+    }
+  }
+
+  .drawerPanel .sidebarHeader {
+    padding-right: 10px;
+  }
+
+  .drawerCloseButton {
+    color: #63758d;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: #f4f7fb;
+    border: none;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  .mobileBottomNav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: #ffffff;
+    border-top: 1px solid #dce6f2;
+    box-shadow: 0 -8px 24px rgba(32, 64, 102, 0.08);
+  }
+
+  .mobileBottomNavItem {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 7px 2px;
+    border: none;
+    background: transparent;
+    border-radius: 14px;
+    color: inherit;
+    text-decoration: none;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .mobileBottomNavBadge {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: #eef2f8;
+    color: #8393ac;
+    font-size: 9px;
+    font-weight: 900;
+  }
+
+  .mobileBottomNavLabel {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: #8393ac;
+    font-size: 9.5px;
+    font-weight: 750;
+  }
+
+  .mobileBottomNavTwoRows {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 6px;
+    padding-top: 7px;
+  }
+
+  .mobileBottomNavTwoRows .mobileBottomNavItem {
+    min-height: 50px;
+    padding: 5px 3px;
+  }
+
+  .mobileBottomNavTwoRows .mobileBottomNavLabel {
+    display: -webkit-box;
+    min-height: 22px;
+    overflow: hidden;
+    white-space: normal;
+    text-align: center;
+    line-height: 11px;
+    text-overflow: clip;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* ================= IKON MENU (opsional) ================= */
+
+.navIcon,
+.mobileBottomNavIcon {
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.navIcon svg,
+.mobileBottomNavIcon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ================= TEMA GELAP (slate / navy) =================
+   Dipakai lewat <ModuleShell tone="slate" | "navy">. Tidak ada permukaan
+   putih: sidebar gelap, header & latar pudar. Kedua tema memakai aturan
+   yang sama (.toneGelap); yang beda hanya nilai variabel warnanya. */
+
+.toneSlate {
+  --primary: #2c3a4b;
+  --primary-soft: #bac5d1;
+  /* Dipakai komponen kartu/grafik bersama (fallback putih di modul lain). */
+  --surface-card: #e3e8ef;
+  --surface-border: #c5cfda;
+  --surface-muted: #dae1e9;
+  --tg-latar: #d5dce5;
+  --tg-teks: #1d2734;
+  --tg-teks-redup: #4a5768;
+  --tg-tombol: #cdd6e0;
+  --tg-tombol-hover: #c3cdd8;
+  --tg-header: rgba(221, 227, 234, 0.97);
+  --tg-header-hp: #dde3ea;
+  --tg-sidebar: #263140;
+  --tg-garis: #33404f;
+  --tg-garis-2: #3d4a5b;
+  --tg-scroll: #45566b;
+  --tg-judul: #e5eaf0;
+  --tg-label: #94a3b5;
+  --tg-menu: #c0cad6;
+  --tg-menu-terang: #f1f4f8;
+  --tg-hover: #303c4c;
+  --tg-aktif: #3a4859;
+  --tg-aksen: #9fb3c8;
+}
+
+.toneNavy {
+  --primary: #2457a8;
+  --primary-soft: #dbe6f5;
+  --surface-card: #f3f6fa;
+  --surface-border: #d3dce7;
+  --surface-muted: #e8edf3;
+  --tg-latar: #e8edf3;
+  --tg-teks: #172235;
+  --tg-teks-redup: #4b5b72;
+  --tg-tombol: #dde5ee;
+  --tg-tombol-hover: #d3dce7;
+  --tg-header: rgba(223, 230, 238, 0.97);
+  --tg-header-hp: #dfe6ee;
+  --tg-sidebar: #1b2b44;
+  --tg-garis: #283a56;
+  --tg-garis-2: #2f4466;
+  --tg-scroll: #34496a;
+  --tg-judul: #eef3fa;
+  --tg-label: #6f829e;
+  --tg-menu: #bcc8da;
+  --tg-menu-terang: #f2f6fc;
+  --tg-hover: #24364f;
+  --tg-aktif: #2a3f60;
+  --tg-aksen: #7fa8ea;
+}
+
+.toneGelap {
+  color: var(--tg-teks);
+  background: var(--tg-latar);
+}
+
+/* Tombol & dropdown profil (komponen ProfileMenu) ikut tema. */
+.toneGelap .topHeader > div > button,
+.toneGelap .mobileProfile > div > button {
+  background: var(--tg-tombol);
+}
+
+.toneGelap .topHeader > div > button:hover,
+.toneGelap .mobileProfile > div > button:hover {
+  background: var(--tg-tombol-hover);
+}
+
+.toneGelap .topHeader > div > [role='menu'],
+.toneGelap .mobileProfile > div > [role='menu'] {
+  background: var(--surface-card);
+  border-color: var(--surface-border);
+}
+
+.toneGelap .sidebar,
+.toneGelap .drawerPanel {
+  background: var(--tg-sidebar);
+  border-right-color: var(--tg-garis);
+  box-shadow: 8px 0 30px rgba(15, 22, 32, 0.18);
+}
+
+.toneGelap .sidebarHeader {
+  border-bottom-color: var(--tg-garis);
+}
+
+.toneGelap .brandLogo {
+  box-shadow: none;
+}
+
+.toneGelap .brandText strong {
+  color: var(--tg-judul);
+}
+
+.toneGelap .brandText span {
+  color: var(--tg-menu);
+  opacity: 0.8;
+}
+
+.toneGelap .navigationLabel {
+  color: var(--tg-label);
+}
+
+.toneGelap .navigation {
+  scrollbar-color: var(--tg-scroll) transparent;
+}
+
+.toneGelap .navigation::-webkit-scrollbar-thumb {
+  background: var(--tg-scroll);
+}
+
+.toneGelap .navItem {
+  color: var(--tg-menu);
+}
+
+.toneGelap .navItem:hover {
+  color: var(--tg-menu-terang);
+  background: var(--tg-hover);
+}
+
+.toneGelap .navItemActive,
+.toneGelap .navItemActive:hover {
+  color: var(--tg-menu-terang);
+  background: var(--tg-aktif);
+  box-shadow: inset 3px 0 0 var(--tg-aksen);
+  font-weight: 800;
+}
+
+.toneGelap .navBadge {
+  color: var(--tg-menu);
+  background: var(--tg-garis);
+}
+
+.toneGelap .navItemActive .navBadge {
+  color: var(--tg-sidebar);
+  background: var(--tg-aksen);
+}
+
+.toneGelap .sidebarFooter {
+  border-top-color: var(--tg-garis);
+}
+
+.toneGelap .backLink {
+  color: var(--tg-menu);
+}
+
+.toneGelap .backLink:hover {
+  background: var(--tg-hover);
+}
+
+.toneGelap .collapseButton {
+  color: var(--tg-menu);
+  background: var(--tg-hover);
+  border-color: var(--tg-garis-2);
+}
+
+.toneGelap .collapseButton:hover {
+  color: var(--tg-menu-terang);
+  background: var(--tg-aktif);
+}
+
+.toneGelap .topHeader {
+  background: var(--tg-header);
+  border-bottom-color: var(--surface-border);
+  box-shadow: 0 4px 18px rgba(29, 39, 52, 0.06);
+}
+
+.toneGelap .topHeaderTitle span {
+  color: var(--tg-teks-redup);
+}
+
+.toneGelap .topHeaderTitle strong {
+  color: var(--tg-teks);
+}
+
+/* Label kelompok menu (mis. UTAMA / TRANSAKSI) dan angka tugas di menu. */
+/* Kelompok menu (mis. "Master Data") diberi garis pembatas di atasnya. */
+.navGroupLabel {
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(152, 166, 185, 0.28);
+}
+
+.navGroupLabel:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.navCount {
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  color: #1b2b44;
+  background: #c9a24a;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.sidebarCollapsed .navItem {
+  position: relative;
+}
+
+.sidebarCollapsed .navCount {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.mobileBottomNavCount {
+  position: absolute;
+  top: 2px;
+  right: 50%;
+  margin-right: -20px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: #1b2b44;
+  background: #c9a24a;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+@media (max-width: 767px) {
+  .toneGelap .mobileTopBar {
+    background: var(--tg-header-hp);
+    border-bottom-color: var(--surface-border);
+  }
+
+  .toneGelap .mobileMenuButton {
+    color: var(--tg-teks);
+    background: var(--tg-tombol);
+  }
+
+  .toneGelap .drawerCloseButton {
+    color: var(--tg-judul);
+    background: var(--tg-garis);
+  }
+
+  .toneGelap .mobileBrandText strong {
+    color: var(--tg-teks);
+  }
+
+  .toneGelap .mobileBrandText span {
+    color: var(--tg-teks-redup);
+  }
+
+  .toneGelap .mobileBottomNav {
+    background: var(--tg-sidebar);
+    border-top-color: var(--tg-garis);
+  }
+
+  .toneGelap .mobileBottomNavItem {
+    color: var(--tg-menu);
+  }
+
+  .toneGelap .mobileBottomNavItemActive {
+    color: var(--tg-menu-terang);
+    background: var(--tg-aktif);
+  }
+
+  .toneGelap .mobileBottomNavBadge {
+    color: var(--tg-menu);
+    background: var(--tg-garis);
+  }
+
+  .toneGelap .mobileBottomNavItemActive .mobileBottomNavBadge {
+    color: var(--tg-sidebar);
+    background: var(--tg-aksen);
+  }
+}
